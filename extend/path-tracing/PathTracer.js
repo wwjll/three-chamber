@@ -1,13 +1,17 @@
-import { ClampToEdgeWrapping, Color, DataArrayTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, NoColorSpace, OrthographicCamera, PlaneGeometry, RGBAFormat, RepeatWrapping, Scene, SRGBColorSpace, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget } from 'three';
+import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataArrayTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NearestFilter, NoColorSpace, OrthographicCamera, PlaneGeometry, Points, RGBAFormat, RepeatWrapping, Scene, SRGBColorSpace, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { CausticAccumulateMaterial, PhotonSplatMaterial } from './materials/CausticMaterial.js'
 import { OutputMaterial } from './materials/OutputMaterial.js'
 import { PathTracingMaterial } from './materials/PathTracingMaterial.js'
+import { pickSceneUniforms } from './materials/SceneUniforms.js'
+import { getCameraPixelArea } from './Caustics.js'
 import { getTileRect } from './Tiles.js'
 
 import {
     texelsPerTriangle,
     texelsPerBVHNode,
     texelsPerMaterial,
+    texelsPerLight,
     maxPathBounces,
     maxTransparentSteps,
 } from './Constants.js'
@@ -15,7 +19,8 @@ import {
 
 // Each step traces one tile. Every tile of a pass reads the same completed
 // accumulation from `outRenderTarget` and writes `traceRenderTarget`, so a
-// sample only counts once its last tile is done and the targets swap.
+// sample only counts once its last tile is done and the targets swap. The
+// optional caustic pass then traces one batch of photons per sample.
 function* renderTask() {
     while (true) {
         const { camera, pathTracingMaterial, traceRenderTarget } = this;
@@ -54,10 +59,23 @@ function* renderTask() {
             [this.traceRenderTarget, this.outRenderTarget] = [this.outRenderTarget, this.traceRenderTarget];
             this.samples++;
             this.tileIndex = 0;
+            if (this._isCausticPassActive()) {
+                this._renderCausticPass();
+            }
         }
         yield;
     }
 
+}
+
+function createFloatTarget(type = FloatType) {
+    return new WebGLRenderTarget(1, 1, {
+        format: RGBAFormat,
+        type,
+        magFilter: NearestFilter,
+        minFilter: NearestFilter,
+        depthBuffer: false,
+    });
 }
 
 function createFallbackLayer(rgba) {
@@ -175,6 +193,8 @@ class PathTracer {
         this.tilesX = 1;
         this.tilesY = 1;
         this.tileIndex = 0;
+        this.compiledScene = null;
+        this.caustic = null;
         this.init();
     }
 
@@ -233,6 +253,7 @@ class PathTracer {
         this.pathTracingMaterial.texelsPerTriangle = texelsPerTriangle;
         this.pathTracingMaterial.texelsPerBVHNode = texelsPerBVHNode;
         this.pathTracingMaterial.texelsPerMaterial = texelsPerMaterial;
+        this.pathTracingMaterial.texelsPerLight = texelsPerLight;
     }
 
     _setRenderTexture() {
@@ -405,6 +426,13 @@ class PathTracer {
             compiledScene.bvh,
             compiledScene.material
         );
+
+        const { light } = compiledScene;
+        this.pathTracingMaterial.lightDataTexture = light.dataTexture;
+        this.pathTracingMaterial.lightDataTextureSize = { x: light.textureWidth, y: light.textureHeight };
+        this.pathTracingMaterial.lightCount = light.count;
+        this.compiledScene = compiledScene;
+        this._updateCausticUniform();
     }
 
     setDataTexture(triangle, bvh, material) {
@@ -470,9 +498,114 @@ class PathTracer {
         this.outRenderTarget.setSize(renderWidth, renderHeight);
         this.diagnosticSummaryRenderTarget.setSize(renderWidth, renderHeight);
         this.diagnosticMetricsRenderTarget.setSize(renderWidth, renderHeight);
+        this._causticTargets().forEach((target) => target.setSize(renderWidth, renderHeight));
 
         this.pathTracingMaterial.resolution = { x: renderWidth, y: renderHeight };
         this.outputMaterial.diagnosticMaxBounce = this.pathTracingMaterial.maxBounce;
+    }
+
+    // Light tracing for caustics: each completed camera sample is followed
+    // by photonGridSize^2 photons. While it is on, camera paths leave the
+    // light paths it covers to it. Takes effect from the next reset, which
+    // this call performs.
+    setCausticPass(enabled, photonGridSize = 256) {
+        this._disposeCausticPass();
+        if (enabled) {
+            const photonCount = photonGridSize * photonGridSize;
+            const geometry = new BufferGeometry();
+            geometry.setAttribute('position', new BufferAttribute(new Float32Array(photonCount * 3), 3));
+            const points = new Points(geometry, new PhotonSplatMaterial(pickSceneUniforms(this.pathTracingMaterial.uniforms)));
+            points.frustumCulled = false;
+
+            // Blending into 32-bit float targets needs EXT_float_blend.
+            const splatType = this.renderer.extensions.has('EXT_float_blend') ? FloatType : HalfFloatType;
+            this.caustic = {
+                photonGridSize,
+                photonCount,
+                passes: 0,
+                points,
+                scene: new Scene().add(points),
+                splatTarget: createFloatTarget(splatType),
+                accumulateTargets: [createFloatTarget(), createFloatTarget()],
+                accumulateQuad: new FullScreenQuad(new CausticAccumulateMaterial()),
+            };
+            const { width, height } = this.traceRenderTarget;
+            this._causticTargets().forEach((target) => target.setSize(width, height));
+        }
+        this._updateCausticUniform();
+        this.reset();
+    }
+
+    get causticPasses() {
+        return this.caustic?.passes ?? 0;
+    }
+
+    get photonCount() {
+        return this.caustic?.photonCount ?? 0;
+    }
+
+    _causticTargets() {
+        return this.caustic ? [this.caustic.splatTarget, ...this.caustic.accumulateTargets] : [];
+    }
+
+    _updateCausticUniform() {
+        this.pathTracingMaterial.causticPass = this.caustic && this.pathTracingMaterial.lightCount > 0 ? 1 : 0;
+    }
+
+    _isCausticPassActive() {
+        return this.pathTracingMaterial.causticPass !== 0 && this.pathTracingMaterial.debugMode === 0;
+    }
+
+    _disposeCausticPass() {
+        if (!this.caustic) {
+            return;
+        }
+        const { points, accumulateQuad } = this.caustic;
+        points.geometry.dispose();
+        points.material.dispose();
+        accumulateQuad.material.dispose();
+        accumulateQuad.dispose();
+        this._causticTargets().forEach((target) => target.dispose());
+        this.caustic = null;
+        this.outputMaterial.causticTexture = null;
+        this.outputMaterial.causticWeight = 0;
+    }
+
+    _renderCausticPass() {
+        const { renderer, camera, caustic, pathTracingMaterial } = this;
+        const { splatTarget, accumulateTargets, accumulateQuad, points } = caustic;
+        const { uniforms } = points.material;
+        const { center, radius } = this.compiledScene.bounds;
+
+        pathTracingMaterial.sceneBoundsCenter.fromArray(center);
+        pathTracingMaterial.sceneBoundsRadius = radius;
+        uniforms.causticPassIndex.value = caustic.passes;
+        uniforms.photonGridSize.value = caustic.photonGridSize;
+        uniforms.photonCount.value = caustic.photonCount;
+        uniforms.causticViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        camera.getWorldPosition(uniforms.causticCameraPosition.value);
+        camera.getWorldDirection(uniforms.causticCameraForward.value);
+        uniforms.causticPixelArea.value = getCameraPixelArea(camera, splatTarget.width, splatTarget.height);
+
+        const clearColor = renderer.getClearColor(new Color());
+        const clearAlpha = renderer.getClearAlpha();
+        renderer.setClearColor(0x000000, 0);
+        renderer.setRenderTarget(splatTarget);
+        renderer.clear();
+        renderer.render(caustic.scene, this.traceCamera);
+        renderer.setClearColor(clearColor, clearAlpha);
+
+        const [accumulated, next] = accumulateTargets;
+        accumulateQuad.material.uniforms.accumulatedTexture.value = accumulated.texture;
+        accumulateQuad.material.uniforms.passTexture.value = splatTarget.texture;
+        accumulateQuad.material.uniforms.passWeight.value = 1 / (caustic.passes + 1);
+        renderer.setRenderTarget(next);
+        accumulateQuad.render(renderer);
+
+        caustic.accumulateTargets = [next, accumulated];
+        caustic.passes++;
+        this.outputMaterial.causticTexture = next.texture;
+        this.outputMaterial.causticWeight = 1;
     }
 
     _renderTile(target, { x, y, width, height }) {
@@ -580,6 +713,15 @@ class PathTracer {
         this.renderer.setRenderTarget(this.diagnosticMetricsRenderTarget);
         this.renderer.clear();
 
+        this._causticTargets().forEach((target) => {
+            this.renderer.setRenderTarget(target);
+            this.renderer.clear();
+        });
+        if (this.caustic) {
+            this.caustic.passes = 0;
+        }
+        this.outputMaterial.causticWeight = 0;
+
         this.renderer.setClearColor(clearColor, clearAlpha);
         this.renderer.setRenderTarget(currentRenderTarget);
     }
@@ -595,6 +737,7 @@ class PathTracer {
         this.rasterFallbackRenderer = null;
 
         this._disposeSceneTextureArrays();
+        this._disposeCausticPass();
         this.traceScene.remove(this.pathTracingQuad);
         this.pathTracingQuad.geometry.dispose();
         this.pathTracingMaterial.dispose();

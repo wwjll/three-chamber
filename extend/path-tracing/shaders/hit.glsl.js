@@ -139,10 +139,9 @@ const Hit =  /* glsl */`
             tz_max = max(tz0, tz1);
         }
 
-        float t0 = max(tz_min, max(tx_min, ty_min));
-        float t1 = min(tz_max, min(tx_max, ty_max));
-
-        return (t1 >= t0) ? ((t0 > 0.0) ? (t0) : (t1)) : (-1.0);
+        float entry = max(0.0, max(tz_min, max(tx_min, ty_min)));
+        float exit = min(tz_max, min(tx_max, ty_max));
+        return exit >= entry ? entry : -1.0;
     }
 
     void hitBVH(Ray ray, inout RayHit hit) {

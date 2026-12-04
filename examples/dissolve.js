@@ -99,8 +99,8 @@ async function init() {
     scene.add(new AmbientLight(0xf0f0f0, 3));
 
     camera = new PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
-    // Preserve the Soldier demo's original framing independently of the skinned mesh bounds.
-    camera.position.set(-2.344, 2.569, -2.521);
+    // A fixed framing for the Soldier, independent of the skinned mesh bounds.
+    camera.position.set(-1.279, 1.734, -1.441);
     scene.add(camera);
 
     const controls = new OrbitControls(camera, renderer.domElement);

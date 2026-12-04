@@ -5,12 +5,18 @@ const Rand =  /* glsl */`
     #define RNG_DOMAIN_BRDF uint(6)
     #define RNG_DOMAIN_RUSSIAN_ROULETTE uint(7)
     #define RNG_DOMAIN_TRANSMISSION uint(8)
+    #define RNG_DOMAIN_LIGHT_SELECT uint(9)
+    #define RNG_DOMAIN_LIGHT_SAMPLE uint(10)
+    #define RNG_DOMAIN_WAVELENGTH uint(11)
+    #define RNG_DOMAIN_PHOTON uint(12)
+    #define RNG_DOMAIN_DIELECTRIC uint(13)
 
-    uint updateSeed(float sampleCount) {
-        uvec2 pixel = uvec2(ivec2(gl_FragCoord.xy));
+    // key is the pixel for camera paths and the photon's grid cell for the
+    // caustic pass, so the same code runs in fragment and vertex shaders.
+    uint updateSeed(uvec2 key, float sampleCount) {
         return (
-            pixel.x * uint(1973) +
-            pixel.y * uint(9277) +
+            key.x * uint(1973) +
+            key.y * uint(9277) +
             uint(sampleCount) * uint(26699) +
             uint(911)
         ) | uint(1);

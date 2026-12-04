@@ -18,6 +18,8 @@ class OutputMaterial extends MaterialBase {
                 diagnosticMaxBounce: { type: "f", value: 1.0 },
                 toneMappingMode: { type: "i", value: 2 },
                 exposure: { type: "f", value: 1.0 },
+                causticTexture: { value: null },
+                causticWeight: { value: 0 },
             },
 
             vertexShader: /* glsl */`
@@ -34,6 +36,8 @@ class OutputMaterial extends MaterialBase {
                 uniform float diagnosticMaxBounce;
                 uniform int toneMappingMode;
                 uniform float exposure;
+                uniform sampler2D causticTexture;
+                uniform float causticWeight;
 
                 vec3 reinhardToneMapping(vec3 color) {
                     return color / (1.0 + color);
@@ -128,6 +132,11 @@ class OutputMaterial extends MaterialBase {
                     }
 
                     vec3 outColor = texelFetch(renderTexture, pixel, 0).rgb;
+                    // Caustic radiance from the light tracing pass is a
+                    // separate estimate of paths the camera paths skip.
+                    if(causticWeight > 0.0) {
+                        outColor += causticWeight * texelFetch(causticTexture, pixel, 0).rgb;
+                    }
                     outColor *= exposure;
                     outColor = applyToneMapping(outColor);
                     outColor = pow(outColor, vec3(1.0 / 2.2));

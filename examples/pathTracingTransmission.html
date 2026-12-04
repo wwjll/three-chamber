@@ -23,15 +23,29 @@
             background: rgba(12, 15, 20, 0.78);
             color: #e6edf3;
             font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            white-space: pre;
             pointer-events: none;
+        }
+
+        #stats-title {
+            color: #8ed7ff;
+            margin-bottom: 2px;
+            cursor: pointer;
+            pointer-events: auto;
+            user-select: none;
+        }
+
+        #stats-body {
+            white-space: pre;
         }
     </style>
     <link rel="shortcut icon" href="#">
 </head>
 
 <body>
-    <div id="stats">Loading…</div>
+    <div id="stats">
+        <div id="stats-title" title="Click to collapse or expand">▾ Loading…</div>
+        <div id="stats-body"></div>
+    </div>
     <script type="module" src="pathTracingTransmission.js"></script>
 </body>
 

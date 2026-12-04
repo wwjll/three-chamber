@@ -4,9 +4,11 @@ import { Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Scene 
 
 import {
     bvhLeafSize,
+    maxLights,
     maxPathBounces,
     maxTransparentSteps,
     texelsPerBVHNode,
+    texelsPerLight,
     texelsPerMaterial,
     texelsPerTriangle,
 } from '../../extend/path-tracing/Constants.js';
@@ -15,6 +17,7 @@ import { SceneCompiler } from '../../extend/path-tracing/compiler/SceneCompiler.
 import { Common } from '../../extend/path-tracing/shaders/common.glsl.js';
 import { Hit } from '../../extend/path-tracing/shaders/hit.glsl.js';
 import { Light } from '../../extend/path-tracing/shaders/light.glsl.js';
+import { SceneDefines } from '../../extend/path-tracing/shaders/scene.glsl.js';
 import { Struct } from '../../extend/path-tracing/shaders/struct.glsl.js';
 import { Utils } from '../../extend/path-tracing/shaders/utils.glsl.js';
 
@@ -38,25 +41,40 @@ function createEncodedScene(disposeCounts) {
             ...createBuffer('material'),
             textures: {},
         },
+        light: {
+            ...createBuffer('light'),
+            count: 0,
+        },
+        bounds: { center: [0, 0, 0], radius: 1 },
     };
 }
 
 test('GPU layout is internally consistent and generates shader limits', () => {
+    assert.equal(gpuSceneLayout.version, 5);
     assert.equal(gpuSceneLayout.triangle.stride, gpuSceneLayout.triangle.texels * 4);
     assert.equal(gpuSceneLayout.bvhNode.stride, gpuSceneLayout.bvhNode.texels * 4);
     assert.equal(gpuSceneLayout.material.stride, gpuSceneLayout.material.texels * 4);
+    assert.equal(gpuSceneLayout.light.texels, 5);
+    assert.equal(gpuSceneLayout.light.stride, 20);
 
     assert.equal(texelsPerTriangle, gpuSceneLayout.triangle.texels);
     assert.equal(texelsPerBVHNode, gpuSceneLayout.bvhNode.texels);
     assert.equal(texelsPerMaterial, gpuSceneLayout.material.texels);
+    assert.equal(texelsPerLight, gpuSceneLayout.light.texels);
     assert.equal(bvhLeafSize, gpuSceneLayout.bvhNode.leafSize);
 
     assert.match(Hit, new RegExp(`#define MAX_TRIANGLES_PER_LEAF ${bvhLeafSize}`));
-    assert.match(Common, new RegExp(`#define MAX_BOUNCES ${maxPathBounces}`));
+    assert.match(SceneDefines, new RegExp(`#define MAX_BOUNCES ${maxPathBounces}`));
     assert.match(
-        Common,
+        SceneDefines,
         new RegExp(`#define MAX_TRANSPARENT_SURFACE_STEPS ${maxTransparentSteps}`)
     );
+    assert.match(SceneDefines, new RegExp(`#define MAX_LIGHTS ${maxLights}`));
+});
+
+test('BVH traversal uses zero entry distance from inside a box so occluders cannot be skipped', () => {
+    assert.match(Hit, /float entry = max\(0\.0, max\(tz_min, max\(tx_min, ty_min\)\)\);/);
+    assert.match(Hit, /return exit >= entry \? entry : -1\.0;/);
 });
 
 test('SceneCompiler accepts an injected encoder and returns an owned CompiledScene', () => {
@@ -64,6 +82,7 @@ test('SceneCompiler accepts an injected encoder and returns an owned CompiledSce
         triangle: 0,
         bvh: 0,
         material: 0,
+        light: 0,
     };
     const encodedScene = createEncodedScene(disposeCounts);
     const calls = [];
@@ -95,6 +114,7 @@ test('SceneCompiler accepts an injected encoder and returns an owned CompiledSce
         triangle: 1,
         bvh: 1,
         material: 1,
+        light: 1,
     });
 });
 
@@ -116,6 +136,7 @@ test('SceneCompiler normalizes mixed mesh attributes into finite GPU buffers', (
         compiledScene.triangle,
         compiledScene.bvh,
         compiledScene.material,
+        compiledScene.light,
     ]) {
         assert.ok(
             buffer.dataTexture.image.data.every(Number.isFinite),
@@ -150,6 +171,23 @@ test('dielectric parameters are encoded where the shader decodes them', () => {
     assert.match(Utils, /material\.transmission = texel4\.y;/);
     assert.match(Utils, /material\.IOR = texel4\.z;/);
     assert.match(Utils, /material\.thickness = texel4\.w;/);
+
+    compiledScene.dispose();
+    geometry.dispose();
+    material.dispose();
+});
+
+test('dispersion is encoded in material texel 5 w', () => {
+    const scene = new Scene();
+    const geometry = new PlaneGeometry(1, 1);
+    const material = new MeshPhysicalMaterial({ transmission: 1, thickness: 1, dispersion: 0.6 });
+    scene.add(new Mesh(geometry, material));
+
+    const compiledScene = new SceneCompiler().compile(scene);
+    const data = compiledScene.material.dataTexture.image.data;
+
+    assert.equal(data[23], Math.fround(0.6));
+    assert.match(Utils, /material\.dispersion = texel5\.w;/);
 
     compiledScene.dispose();
     geometry.dispose();

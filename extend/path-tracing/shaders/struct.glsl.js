@@ -23,6 +23,7 @@ const Struct =  /* glsl */`
         float transmission;
         float thickness;
         vec3 absorption;
+        float dispersion;
         float albedoTextureIndex;
         float normalTextureIndex;
         float metallicRoughnessTextureIndex;
@@ -50,6 +51,29 @@ const Struct =  /* glsl */`
         float pdf;
         uint flags;
         bool valid;
+    };
+
+    // One analytic light decoded from the light texture. See Lights.js for
+    // units and GpuSceneLayout.js for the texel layout.
+    struct SceneLight {
+        int type;
+        vec3 position;
+        vec3 radiance;
+        float area;
+        vec3 direction;
+        float cosOuter;
+        vec3 halfWidth;
+        float cosInner;
+        vec3 halfHeight;
+    };
+
+    // How a camera path weighs a rect light it crosses: fully, with the MIS
+    // weight against light sampling from the last non-delta vertex, or not at
+    // all when the caustic pass owns the path.
+    struct LightPathState {
+        vec3 misOrigin;
+        float bsdfPdf;
+        int mode;
     };
 
     struct PathDiagnostic {

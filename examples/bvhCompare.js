@@ -1,17 +1,12 @@
 import {
-    AnimationClip,
     AnimationMixer,
-    Bone,
     BufferAttribute,
     BufferGeometry,
     Color,
-    CylinderGeometry,
     DataTexture,
     DirectionalLight,
     DoubleSide,
     DynamicDrawUsage,
-    Float32BufferAttribute,
-    Group,
     HemisphereLight,
     LineBasicMaterial,
     LineSegments,
@@ -24,15 +19,10 @@ import {
     PlaneGeometry,
     Points,
     PointsMaterial,
-    Quaternion,
-    QuaternionKeyframeTrack,
     RGBAFormat,
     SRGBColorSpace,
     Scene,
-    Skeleton,
-    SkinnedMesh,
     Timer,
-    Uint16BufferAttribute,
     Vector3,
     WebGLRenderer,
 } from 'three';
@@ -42,6 +32,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Pane } from 'tweakpane';
 
 import { BVH_NODE_WORDS, getRightChild, isLeaf } from '../extend/partition/bvh/BVHLayout.js';
+import { createAnimatedTube } from '../extend/tools/AnimatedTube.js';
 
 /**
  * Compares BVH configurations side by side. Each cell of the grid (a slot)
@@ -58,7 +49,8 @@ const DRACO_PATH = 'https://raw.githubusercontent.com/mrdoob/three.js/r187/examp
 const GENERATED_MODEL = 'Generated tube';
 const models = {
     Xbot: { file: 'Xbot.glb', triangles: '49k' },
-    Soldier: { file: 'Soldier.glb', triangles: '11k' },
+    // The Soldier faces -Z, so the camera starts on that side.
+    Soldier: { file: 'Soldier.glb', triangles: '11k', view: [-0.55, 0.3, -1] },
     Dragon: { file: 'DragonAttenuation.glb', triangles: '135k' },
     Dungeon: { file: 'dungeon_warkarma.glb', triangles: '72k' },
     'Littlest Tokyo': { file: 'LittlestTokyo.glb', triangles: '142k' },
@@ -92,7 +84,7 @@ const slotConfigs = [
 ].map((config) => ({ ...config }));
 
 const params = {
-    model: 'Xbot',
+    model: 'Soldier',
     play: true,
     view: 'boxes',
     display: 'grid',
@@ -208,58 +200,6 @@ function setStatus(text) {
 
 // ---------------------------------------------------------------- model
 
-function createGeneratedModel() {
-    const height = 2;
-    const boneCount = 9;
-    const spacing = height / (boneCount - 1);
-    const geometry = new CylinderGeometry(0.16, 0.3, height, 96, 128, false);
-    geometry.translate(0, height / 2, 0);
-
-    const position = geometry.getAttribute('position');
-    const skinIndex = new Uint16Array(4 * position.count);
-    const skinWeight = new Float32Array(4 * position.count);
-    for (let i = 0; i < position.count; i++) {
-        const along = position.getY(i) / spacing;
-        const bone = Math.min(Math.floor(along), boneCount - 2);
-        const weight = along - bone;
-        skinIndex[4 * i] = bone;
-        skinIndex[4 * i + 1] = bone + 1;
-        skinWeight[4 * i] = 1 - weight;
-        skinWeight[4 * i + 1] = weight;
-    }
-    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(skinIndex, 4));
-    geometry.setAttribute('skinWeight', new Float32BufferAttribute(skinWeight, 4));
-
-    const bones = [];
-    for (let i = 0; i < boneCount; i++) {
-        const bone = new Bone();
-        bone.name = `segment${i}`;
-        bone.position.y = i === 0 ? 0 : spacing;
-        bones[i - 1]?.add(bone);
-        bones.push(bone);
-    }
-    const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial({ color: 0x7f9cc4, roughness: 0.55 }));
-    mesh.add(bones[0]);
-    mesh.bind(new Skeleton(bones));
-
-    const times = Array.from({ length: 9 }, (_, i) => i * 0.25);
-    const quaternion = new Quaternion();
-    const axis = new Vector3();
-    const tracks = bones.slice(1).map((bone, i) => {
-        axis.set(i % 2, 0, 1 - (i % 2));
-        const values = [];
-        for (const time of times) {
-            quaternion.setFromAxisAngle(axis, 0.32 * Math.sin(Math.PI * time + 0.7 * i));
-            values.push(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
-        }
-        return new QuaternionKeyframeTrack(`${bone.name}.quaternion`, times, values);
-    });
-
-    const root = new Group();
-    root.add(mesh);
-    return { root, animations: [new AnimationClip('bend', 2, tracks)] };
-}
-
 function disposeObject(root) {
     root.traverse((object) => {
         if (!object.isMesh) {
@@ -328,7 +268,9 @@ function writeWorldPositions(meshes, target) {
     }
 }
 
-function frameCamera(positions) {
+const defaultViewDirection = [0.55, 0.3, 1];
+
+function frameCamera(positions, viewDirection = defaultViewDirection) {
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < positions.length; i += 3) {
@@ -339,9 +281,11 @@ function frameCamera(positions) {
     }
     const center = new Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
-    const distance = 1.1 * radius / Math.sin((camera.fov * Math.PI) / 360);
+    const halfFovY = (camera.fov * Math.PI) / 360;
+    const halfFovX = Math.atan(Math.tan(halfFovY) * viewAspect());
+    const distance = 1.1 * radius / Math.sin(Math.min(halfFovX, halfFovY));
     controls.target.copy(center);
-    camera.position.copy(center).addScaledVector(new Vector3(0.55, 0.3, 1).normalize(), distance);
+    camera.position.copy(center).addScaledVector(new Vector3(...viewDirection).normalize(), distance);
     camera.near = distance / 100;
     camera.far = distance * 10;
     camera.updateProjectionMatrix();
@@ -368,7 +312,7 @@ async function switchModel(requested) {
         }
         return;
     }
-    loaded ??= createGeneratedModel();
+    loaded ??= createAnimatedTube(new MeshStandardMaterial({ color: 0x7f9cc4, roughness: 0.55 }));
 
     if (model) {
         scene.remove(model.root);
@@ -388,7 +332,7 @@ async function switchModel(requested) {
     const geometry = collectGeometry(loaded.root);
     writeWorldPositions(geometry.meshes, geometry.positions);
     model = { name, root: loaded.root, mixer, animated: Boolean(clip), ...geometry };
-    frameCamera(geometry.positions);
+    frameCamera(geometry.positions, models[name].view);
 
     params.model = name;
     pane.refresh();

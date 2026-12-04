@@ -14,3 +14,8 @@ the change that resolves it lands, and mention it in that change's
 - [BVH comparison example follow-ups](./bvh-compare-example.md): the leaf
   threshold's effect on render time, a build crash to investigate, and
   deferred scenes for `examples/bvhCompare.html`.
+- [Animated path tracing follow-ups](./animated-path-tracing.md): whole
+  texture uploads, main-thread collection, and re-collected static meshes in
+  `examples/pathTracingAnimated.html`.
+- [Light room follow-ups](./lights-and-caustics.md): fireflies and the cost of
+  approximating smooth-surface caustics in `examples/pathTracingLights.html`.

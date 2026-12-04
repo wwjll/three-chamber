@@ -2,6 +2,8 @@
 
 ## Entries
 
+- [2026-12-03 · Add analytic lighting and a caustic room example](./2026-12-03-analytic-lights-and-caustics.md)
+- [2026-11-26 · Add animated path tracing and morph target normals](./2026-11-26-animated-path-tracing.md)
 - [2026-11-26 · Add a generic BVH, path tracing transmission and README example GIFs](./2026-11-26-generic-bvh-and-transmission.md)
 - [2026-11-23 · Upgrade three to r187, add CI checks and path tracing diagnostics](./2026-11-23-three-r187-upgrade.md)
 

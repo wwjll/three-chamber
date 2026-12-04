@@ -69,12 +69,3 @@ code it names is next changed, not before.
   `primitiveOffset` to its leaf offsets.
 - Triangles must be written in each tree's leaf order, starting at its
   `primitiveOffset`, so there is no indirection on the GPU.
-
-## Animated geometry uploads everything
-
-- A refit only changes node bounds, and for animated meshes, triangle
-  positions and normals. With `DataTexture.needsUpdate`, three.js uploads the
-  whole texture.
-- To do: upload only the changed tree's node range and triangle range, using
-  `texSubImage2D` in WebGL or `writeBuffer` in WebGPU. If upload time matters
-  before then, keep animated objects in their own textures.

@@ -76,7 +76,9 @@ Rejected.
   `matrixWorld`). Call it after the mixer update and `updateMatrixWorld`.
   Rebuild when the refit SAH cost exceeds about 1.5 times the cost right after
   the last build. Morph normals are out of scope this round. GPU skinning and
-  GPU refit wait for the WebGPU renderer.
+  GPU refit wait for the WebGPU renderer. The path tracer's per-frame update
+  and morph normals were added on 2026-11-26, see
+  [Animated geometry in the path tracer](./2026-11-26-animated-path-tracing.md).
 - **Path tracer integration.** `SceneGenerator` uploads the node buffer
   unchanged as an RGBA32UI texture, two texels per node, instead of
   translating it into the old four-texel float format. Integer texels keep the

@@ -84,7 +84,35 @@ const Utils =  /* glsl */`
         material.IOR = texel4.z;
         material.thickness = texel4.w;
         material.absorption = texel5.xyz;
+        material.dispersion = texel5.w;
         return material;
+    }
+
+    vec4 getLightTexel(int texel) {
+        int width = int(lightDataTextureSize.x);
+        return texelFetch(lightDataTexture, ivec2(texel % width, texel / width), 0);
+    }
+
+    // A light's five texels may straddle a row, so each texel computes its
+    // own coordinates.
+    SceneLight getSceneLight(int index) {
+        int first = int(texelsPerLight) * index;
+        vec4 texel0 = getLightTexel(first);
+        vec4 texel1 = getLightTexel(first + 1);
+        vec4 texel2 = getLightTexel(first + 2);
+        vec4 texel3 = getLightTexel(first + 3);
+        vec4 texel4 = getLightTexel(first + 4);
+        return SceneLight(
+            int(texel0.w + 0.5),
+            texel0.xyz,
+            texel1.rgb,
+            texel1.w,
+            texel2.xyz,
+            texel2.w,
+            texel3.xyz,
+            texel3.w,
+            texel4.xyz
+        );
     }
 `
 

@@ -42,14 +42,15 @@ const HDR_URL = `${getAssetURL()}hdrs/daytime.hdr`;
 const RESUME_DELAY_MS = 300;
 const MAX_ATTENUATION_DISTANCE = 20;
 
-const statsElement = document.querySelector('#stats');
+const statsTitle = document.querySelector('#stats-title');
+const statsBody = document.querySelector('#stats-body');
 const gltfLoader = new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
     .setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO_PATH));
 const sceneCompiler = new SceneCompiler();
 
 const params = {
-    shape: 'sphere',
+    shape: 'prism',
     view: 'path',
     bounceCount: 8,
 };
@@ -65,6 +66,7 @@ const glassParams = {
 const shapeLabels = { sphere: 'Sphere', prism: 'Prism', dragon: 'Dragon' };
 
 let renderer, scene, camera, controls, pane, pathTracer, pmremGenerator, environmentTarget;
+let statsCollapsed = false;
 let currentModel = null;
 let currentCompiledScene = null;
 let glassMaterials = [];
@@ -234,11 +236,28 @@ function describeStats() {
         `           transmission ${glassParams.transmission.toFixed(2)} · ior ${glassParams.ior.toFixed(2)} · roughness ${glassParams.roughness.toFixed(2)}`,
         `           thickness ${glassParams.thickness.toFixed(2)} · attenuation ${glassParams.attenuationColor} at ${glassParams.attenuationDistance.toFixed(1)}`,
     );
-    return lines.join('\n');
+    return lines;
+}
+
+// The title line keeps the shape and view visible while the panel is collapsed.
+function updateStats() {
+    const [title, ...body] = describeStats();
+    statsTitle.textContent = `${statsCollapsed ? '▸' : '▾'} ${title}`;
+    if (!statsCollapsed) {
+        statsBody.textContent = body.join('\n');
+    }
+}
+
+function toggleStatsPanel() {
+    statsCollapsed = !statsCollapsed;
+    statsBody.hidden = statsCollapsed;
+    updateStats();
 }
 
 function initPane() {
     pane = new Pane({ title: 'Transmission' });
+    statsTitle.addEventListener('click', toggleStatsPanel);
+    pane.addButton({ title: 'Collapse / expand stats' }).on('click', toggleStatsPanel);
 
     const sceneFolder = pane.addFolder({ title: 'Scene' });
     sceneFolder
@@ -323,7 +342,7 @@ function animate() {
     } else {
         pathTracer.update();
     }
-    statsElement.textContent = describeStats();
+    updateStats();
 }
 
 async function init() {

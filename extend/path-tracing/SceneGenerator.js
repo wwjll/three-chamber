@@ -17,24 +17,33 @@ import {
 
 import { buildBVH } from '../partition/bvh/buildBVH.js'
 import { getBVHStats } from '../partition/bvh/queryBVH.js'
+import { refitTriangles } from '../partition/bvh/refitBVH.js'
 import { computeTriangleBounds } from '../partition/triangles.js'
 import {
     texelsPerTriangle,
     texelsPerBVHNode,
     texelsPerMaterial,
+    texelsPerLight,
     fixedDataTextureWidth,
     bvhLeafSize,
 } from './Constants.js'
 import { gpuSceneLayout } from './GpuSceneLayout.js'
+import { collectLights, writeLights } from './Lights.js'
 
 const vertexPosition = new Vector3();
 const vertexNormal = new Vector3();
+const morphTarget = new Vector3();
+const morphSum = new Vector3();
 const edge = new Vector3();
 const skinnedNormal = new Vector4();
 const normalMatrix = new Matrix3();
 // Keeps a black attenuation channel finite; it still absorbs everything
 // within a tiny fraction of its attenuation distance.
 const minAttenuationColor = 1e-6;
+// A refit tree is rebuilt once its SAH cost exceeds this multiple of the
+// cost right after its last build, as in examples/bvhCompare.js.
+const defaultRebuildThreshold = 1.5;
+const bvhBuildOptions = { leafThreshold: bvhLeafSize };
 
 function getTriangleCount(geometry) {
     return (geometry.index ?? geometry.getAttribute('position')).count / 3;
@@ -80,11 +89,37 @@ function createDataTexture(data, textureHeight, format, type, unpackAlignment) {
     return texture;
 }
 
+// Blends morph target normals the way Mesh.getVertexPosition blends
+// positions and the three.js morphnormal_vertex chunk blends normals:
+// relative targets add weighted deltas, absolute targets add weighted
+// differences from the base normal.
+function applyMorphNormals(mesh, vertex, target) {
+    const { morphAttributes, morphTargetsRelative } = mesh.geometry;
+    const influences = mesh.morphTargetInfluences;
+    if (!morphAttributes.normal || !influences) {
+        return target;
+    }
+
+    morphSum.set(0, 0, 0);
+    morphAttributes.normal.forEach((attribute, morph) => {
+        const influence = influences[morph];
+        if (influence === 0) {
+            return;
+        }
+        morphTarget.fromBufferAttribute(attribute, vertex);
+        if (!morphTargetsRelative) {
+            morphTarget.sub(target);
+        }
+        morphSum.addScaledVector(morphTarget, influence);
+    });
+    return target.add(morphSum);
+}
+
 // Writes world-space positions and normals for every vertex of the mesh.
 // getVertexPosition applies morph targets and skinning from the bones'
 // matrixWorld and returns local space, so call it after updateMatrixWorld.
-// Skinned normals go through the same bone matrices with w = 0, as in the
-// three.js skinnormal_vertex chunk. Morph normals are not applied.
+// Normals follow the same order as three.js shaders: morph targets first,
+// then the bone matrices with w = 0 as in the skinnormal_vertex chunk.
 function writeWorldVertices(mesh, positions, normals) {
     const { geometry, matrixWorld } = mesh;
     const normal = geometry.getAttribute('normal');
@@ -94,7 +129,7 @@ function writeWorldVertices(mesh, positions, normals) {
     for (let vertex = 0; vertex < vertexCount; vertex++) {
         mesh.getVertexPosition(vertex, vertexPosition).applyMatrix4(matrixWorld).toArray(positions, 3 * vertex);
         if (normal) {
-            vertexNormal.fromBufferAttribute(normal, vertex);
+            applyMorphNormals(mesh, vertex, vertexNormal.fromBufferAttribute(normal, vertex));
             if (mesh.isSkinnedMesh) {
                 skinnedNormal.set(vertexNormal.x, vertexNormal.y, vertexNormal.z, 0);
                 mesh.applyBoneTransform(vertex, skinnedNormal);
@@ -122,21 +157,27 @@ function writeFaceNormals(positions, normals, firstTriangle, triangleCount) {
 
 // Triangle slot k of the texture holds triangle primitiveIndices[k], so a
 // leaf's primitive offset is also its first triangle slot.
-function encodeTriangles({ positions, normals, uvs, materialIndices }, primitiveIndices) {
-    const triangleCount = primitiveIndices.length;
-    const textureHeight = getTextureHeight(texelsPerTriangle * triangleCount);
-    const data = new Float32Array(fixedDataTextureWidth * textureHeight * 4);
+// The loops copy element by element because per-triangle subarray views
+// would allocate several objects per triangle on every animated frame.
+function writeTriangles(data, { positions, normals, uvs, materialIndices }, primitiveIndices) {
     const stride = gpuSceneLayout.triangle.stride;
-
-    for (let slot = 0; slot < triangleCount; slot++) {
+    for (let slot = 0; slot < primitiveIndices.length; slot++) {
         const triangle = primitiveIndices[slot];
         const offset = stride * slot;
-        data.set(positions.subarray(9 * triangle, 9 * triangle + 9), offset);
-        data.set(normals.subarray(9 * triangle, 9 * triangle + 9), offset + 9);
-        data.set(uvs.subarray(6 * triangle, 6 * triangle + 6), offset + 18);
+        for (let component = 0; component < 9; component++) {
+            data[offset + component] = positions[9 * triangle + component];
+            data[offset + 9 + component] = normals[9 * triangle + component];
+        }
+        for (let component = 0; component < 6; component++) {
+            data[offset + 18 + component] = uvs[6 * triangle + component];
+        }
         data[offset + 24] = materialIndices[triangle];
     }
+}
 
+function createTriangleBuffer(triangleCount) {
+    const textureHeight = getTextureHeight(texelsPerTriangle * triangleCount);
+    const data = new Float32Array(fixedDataTextureWidth * textureHeight * 4);
     return {
         dataTexture: createDataTexture(data, textureHeight, RGBAFormat, FloatType, 8),
         textureWidth: fixedDataTextureWidth,
@@ -145,11 +186,9 @@ function encodeTriangles({ positions, normals, uvs, materialIndices }, primitive
 }
 
 // The 32-byte nodes are uploaded unchanged as two RGBA32UI texels.
-function encodeBVH(bvh) {
-    const textureHeight = getTextureHeight(texelsPerBVHNode * bvh.nodeCount);
+function createBVHBuffer(nodeCapacity) {
+    const textureHeight = getTextureHeight(texelsPerBVHNode * nodeCapacity);
     const data = new Uint32Array(fixedDataTextureWidth * textureHeight * 4);
-    data.set(bvh.uint32);
-
     return {
         dataTexture: createDataTexture(data, textureHeight, RGBAIntegerFormat, UnsignedIntType, 4),
         textureWidth: fixedDataTextureWidth,
@@ -157,11 +196,41 @@ function encodeBVH(bvh) {
     };
 }
 
+function createLightBuffer(lights) {
+    const textureHeight = getTextureHeight(texelsPerLight * lights.length);
+    const data = new Float32Array(fixedDataTextureWidth * textureHeight * 4);
+    writeLights(lights, data);
+    return {
+        dataTexture: createDataTexture(data, textureHeight, RGBAFormat, FloatType, 8),
+        textureWidth: fixedDataTextureWidth,
+        textureHeight,
+        count: lights.length,
+    };
+}
+
+// The bounding sphere of the box around all triangles. Directional lights
+// emit caustic photons from a disc of this radius.
+function computeBounds(positions) {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let index = 0; index < positions.length; index += 3) {
+        for (let axis = 0; axis < 3; axis++) {
+            min[axis] = Math.min(min[axis], positions[index + axis]);
+            max[axis] = Math.max(max[axis], positions[index + axis]);
+        }
+    }
+    const center = min.map((value, axis) => (value + max[axis]) / 2);
+    const radius = Math.hypot(...max.map((value, axis) => (value - min[axis]) / 2));
+    return { center, radius };
+}
+
 class SceneGenerator {
 
     constructor(model, options = {}) {
         this.model = model;
         this.meshFilter = options.meshFilter || null;
+        this.dynamic = options.dynamic ?? false;
+        this.lights = options.lights ?? true;
         this.materials = [];
         this.materialIndexMap = new Map();
         this.textureSlotMaps = {
@@ -239,40 +308,63 @@ class SceneGenerator {
 
     // Returns world-space triangles as flat arrays: nine position and nine
     // normal floats, six UV floats, and one material index per triangle.
+    // UVs and material indices never change; positions and normals are
+    // rewritten by writeTriangleVertices on every geometry update.
     collectTriangles(meshes) {
         let triangleCount = 0;
+        let maxVertexCount = 0;
         meshes.forEach(mesh => {
             triangleCount += getTriangleCount(mesh.geometry);
+            maxVertexCount = Math.max(maxVertexCount, mesh.geometry.getAttribute('position').count);
         });
 
-        const positions = new Float32Array(9 * triangleCount);
-        const normals = new Float32Array(9 * triangleCount);
-        const uvs = new Float32Array(6 * triangleCount);
-        const materialIndices = new Uint32Array(triangleCount);
+        const triangles = {
+            positions: new Float32Array(9 * triangleCount),
+            normals: new Float32Array(9 * triangleCount),
+            uvs: new Float32Array(6 * triangleCount),
+            materialIndices: new Uint32Array(triangleCount),
+        };
+        this.vertexPositions = new Float32Array(3 * maxVertexCount);
+        this.vertexNormals = new Float32Array(3 * maxVertexCount);
 
         let firstTriangle = 0;
         meshes.forEach(mesh => {
             const { geometry } = mesh;
             const { index } = geometry;
             const uv = geometry.getAttribute('uv');
-            const vertexCount = geometry.getAttribute('position').count;
-            const vertexPositions = new Float32Array(3 * vertexCount);
-            const vertexNormals = new Float32Array(3 * vertexCount);
+            const meshTriangleCount = getTriangleCount(geometry);
+
+            this.writeMaterialIndices(mesh, triangles.materialIndices, firstTriangle, meshTriangleCount);
+            if (uv) {
+                for (let corner = 0; corner < 3 * meshTriangleCount; corner++) {
+                    const vertex = index ? index.getX(corner) : corner;
+                    const target = 3 * firstTriangle + corner;
+                    triangles.uvs[2 * target] = uv.getX(vertex);
+                    triangles.uvs[2 * target + 1] = uv.getY(vertex);
+                }
+            }
+            firstTriangle += meshTriangleCount;
+        });
+
+        this.writeTriangleVertices(meshes, triangles);
+        return triangles;
+    }
+
+    writeTriangleVertices(meshes, { positions, normals }) {
+        const { vertexPositions, vertexNormals } = this;
+        let firstTriangle = 0;
+        meshes.forEach(mesh => {
+            const { geometry } = mesh;
+            const { index } = geometry;
             const meshTriangleCount = getTriangleCount(geometry);
 
             writeWorldVertices(mesh, vertexPositions, vertexNormals);
-            this.writeMaterialIndices(mesh, materialIndices, firstTriangle, meshTriangleCount);
-
             for (let corner = 0; corner < 3 * meshTriangleCount; corner++) {
                 const vertex = index ? index.getX(corner) : corner;
                 const target = 3 * firstTriangle + corner;
                 for (let axis = 0; axis < 3; axis++) {
                     positions[3 * target + axis] = vertexPositions[3 * vertex + axis];
                     normals[3 * target + axis] = vertexNormals[3 * vertex + axis];
-                }
-                if (uv) {
-                    uvs[2 * target] = uv.getX(vertex);
-                    uvs[2 * target + 1] = uv.getY(vertex);
                 }
             }
 
@@ -281,8 +373,6 @@ class SceneGenerator {
             }
             firstTriangle += meshTriangleCount;
         });
-
-        return { positions, normals, uvs, materialIndices };
     }
 
     encodeMaterials() {
@@ -330,6 +420,7 @@ class SceneGenerator {
             materialArray[stride * i + 19] = material?.thickness ?? 0.0;
 
             writeAbsorptionCoefficient(material, materialArray, stride * i + 20);
+            materialArray[stride * i + 23] = material?.dispersion ?? 0.0;
         }
 
         return {
@@ -348,29 +439,105 @@ class SceneGenerator {
         const meshes = this.collectMeshes();
         const triangles = this.collectTriangles(meshes);
         const collectTime = performance.now();
-        const bvh = buildBVH(computeTriangleBounds(triangles.positions), { leafThreshold: bvhLeafSize });
+        const triangleBounds = computeTriangleBounds(triangles.positions);
+        const bvh = buildBVH(triangleBounds, bvhBuildOptions);
         const buildTime = performance.now();
-        const triangle = encodeTriangles(triangles, bvh.primitiveIndices);
-        const encodedBVH = encodeBVH(bvh);
+        // A binary tree over n primitives has at most 2n - 1 nodes, so every
+        // rebuild of a dynamic scene fits the texture it starts with.
+        const triangle = createTriangleBuffer(bvh.primitiveCount);
+        const encodedBVH = createBVHBuffer(this.dynamic ? 2 * bvh.primitiveCount - 1 : bvh.nodeCount);
+        writeTriangles(triangle.dataTexture.image.data, triangles, bvh.primitiveIndices);
+        encodedBVH.dataTexture.image.data.set(bvh.uint32);
         const material = this.encodeMaterials();
+        const light = createLightBuffer(this.lights ? collectLights(this.model) : []);
         const encodeTime = performance.now();
+        const bvhStats = getBVHStats(bvh);
+
+        if (this.dynamic) {
+            Object.assign(this, {
+                meshes,
+                triangles,
+                triangleBounds,
+                tree: bvh,
+                triangleBuffer: triangle,
+                bvhBuffer: encodedBVH,
+                baseSahCost: bvhStats.sahCost,
+            });
+        }
 
         return {
             triangle,
             bvh: encodedBVH,
             material,
+            light,
+            lightRoot: this.lights ? this.model : null,
+            bounds: computeBounds(triangles.positions),
+            dynamicGeometry: this.dynamic ? this : null,
             stats: {
                 meshCount: meshes.length,
                 triangleCount: bvh.primitiveCount,
                 materialCount: material.count,
+                lightCount: light.count,
                 collectMs: collectTime - startTime,
                 bvhBuildMs: buildTime - collectTime,
                 encodeMs: encodeTime - buildTime,
-                ...getBVHStats(bvh),
+                ...bvhStats,
             },
+        };
+    }
+
+    // Rewrites the world-space triangles of a scene generated with
+    // { dynamic: true } after its meshes moved, refits the BVH, and rebuilds
+    // it when the refit tree's SAH cost exceeds rebuildThreshold times the
+    // cost of its last build. Both data textures are rewritten in place and
+    // keep their size, so a PathTracer bound to them only needs a reset.
+    // refitMs excludes the SAH check; updateMs covers the whole call.
+    updateGeometry({ rebuildThreshold = defaultRebuildThreshold, alwaysRebuild = false } = {}) {
+        const startTime = performance.now();
+        this.model.updateWorldMatrix(true, true);
+        this.writeTriangleVertices(this.meshes, this.triangles);
+        const collectTime = performance.now();
+
+        const { positions } = this.triangles;
+        let refitMs = 0;
+        let rebuildMs = 0;
+        let bvhStats = null;
+        if (!alwaysRebuild) {
+            refitTriangles(this.tree, positions);
+            refitMs = performance.now() - collectTime;
+            bvhStats = getBVHStats(this.tree);
+        }
+
+        const rebuilt = alwaysRebuild || bvhStats.sahCost > rebuildThreshold * this.baseSahCost;
+        if (rebuilt) {
+            const rebuildStart = performance.now();
+            this.tree = buildBVH(computeTriangleBounds(positions, null, this.triangleBounds), bvhBuildOptions);
+            rebuildMs = performance.now() - rebuildStart;
+            bvhStats = getBVHStats(this.tree);
+            this.baseSahCost = bvhStats.sahCost;
+        }
+
+        const encodeStart = performance.now();
+        const { triangleBuffer, bvhBuffer } = this;
+        writeTriangles(triangleBuffer.dataTexture.image.data, this.triangles, this.tree.primitiveIndices);
+        bvhBuffer.dataTexture.image.data.set(this.tree.uint32);
+        triangleBuffer.dataTexture.needsUpdate = true;
+        bvhBuffer.dataTexture.needsUpdate = true;
+        const endTime = performance.now();
+
+        return {
+            collectMs: collectTime - startTime,
+            refitMs,
+            rebuildMs,
+            encodeMs: endTime - encodeStart,
+            updateMs: endTime - startTime,
+            rebuilt,
+            sahRatio: bvhStats.sahCost / this.baseSahCost,
+            bounds: computeBounds(positions),
+            ...bvhStats,
         };
     }
 
 }
 
-export { SceneGenerator };
+export { SceneGenerator, defaultRebuildThreshold };

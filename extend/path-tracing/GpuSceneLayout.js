@@ -3,7 +3,7 @@ import { BVH_NODE_WORDS } from '../partition/bvh/BVHLayout.js'
 const floatsPerTexel = 4;
 
 const gpuSceneLayout = Object.freeze({
-    version: 4,
+    version: 5,
     textureWidth: 512,
     triangle: Object.freeze({
         texels: 8,
@@ -19,9 +19,16 @@ const gpuSceneLayout = Object.freeze({
         texels: 6,
         stride: 6 * floatsPerTexel,
     }),
+    // Texels: position and type; radiance and rect area; direction and spot
+    // outer cosine; rect half width and spot inner cosine; rect half height.
+    light: Object.freeze({
+        texels: 5,
+        stride: 5 * floatsPerTexel,
+    }),
     limits: Object.freeze({
         maxBounces: 8,
         maxTransparentSteps: 8,
+        maxLights: 16,
     }),
 });
 

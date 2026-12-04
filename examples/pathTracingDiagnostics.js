@@ -137,7 +137,9 @@ function createConstantEnvironment() {
 buildProceduralScene();
 scene.updateMatrixWorld(true);
 
-const compiledScene = new SceneCompiler().compile(scene);
+// The key light is only for the raster view; the traced reference stays
+// lit by the constant environment alone.
+const compiledScene = new SceneCompiler().compile(scene, { lights: false });
 const environmentTexture = createConstantEnvironment();
 const pathTracer = new PathTracer(renderer, scene, camera);
 pathTracer.setScene(compiledScene);

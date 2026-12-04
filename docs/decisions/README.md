@@ -11,3 +11,5 @@ old one instead of rewriting history.
 - [2026-11-24 · Generic binned BVH](./2026-11-24-generic-binned-bvh.md)
 - [2026-11-24 · BVH comparison example](./2026-11-24-bvh-comparison-example.md)
 - [2026-11-25 · BVH leaf threshold](./2026-11-25-bvh-leaf-threshold.md)
+- [2026-11-26 · Animated geometry in the path tracer](./2026-11-26-animated-path-tracing.md)
+- [2026-12-03 · Analytic lights and first-surface caustics](./2026-12-03-analytic-lights-and-caustics.md)

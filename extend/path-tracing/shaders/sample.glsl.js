@@ -61,6 +61,15 @@ const Sample =  /* glsl */`
     // its own probability. A back-face hit leaves the medium. Zero thickness
     // means a thin wall, as in glTF without KHR_materials_volume: light
     // crosses both interfaces at once and keeps its direction.
+    //
+    // A dispersive solid (KHR_materials_dispersion) needs one wavelength per
+    // path. The first dispersive event picks it and multiplies the path by
+    // its spectral weight, whose mean is white, so paths that never meet such
+    // a medium stay RGB. Later events reuse the wavelength.
+    //
+    // Camera paths carry radiance, which changes by (eta_t / eta_i)^2 across
+    // the interface; the caustic pass defines ADJOINT_TRANSPORT because
+    // photons carry flux, which does not (Veach 1997, section 5.2).
     BSDFSample SampleDielectricBSDF(
         vec3 viewDirection,
         vec3 surfaceNormal,
@@ -68,14 +77,26 @@ const Sample =  /* glsl */`
         bool backFace
     ) {
         bool thinWalled = material.thickness <= 0.0;
-        float relativeIor = backFace && !thinWalled ? material.IOR : 1.0 / material.IOR;
+        vec3 spectralFilter = vec3(1.0);
+        float ior = material.IOR;
+        if(material.dispersion > 0.0 && !thinWalled) {
+            if(pathWavelength <= 0.0) {
+                beginRandomDomain(RNG_DOMAIN_WAVELENGTH);
+                pathWavelength = sampleWavelength(rand());
+                spectralFilter = spectralWeight(pathWavelength);
+            }
+            ior = dispersiveIor(material.IOR, material.dispersion, pathWavelength);
+        }
+
+        float relativeIor = backFace && !thinWalled ? ior : 1.0 / ior;
         float cosThetaI = clamp(dot(viewDirection, surfaceNormal), 0.0, 1.0);
         float reflectance = FresnelDielectric(cosThetaI, relativeIor);
 
+        beginRandomDomain(RNG_DOMAIN_DIELECTRIC);
         if(rand() < reflectance) {
             return BSDFSample(
                 reflect(-viewDirection, surfaceNormal),
-                vec3(1.0),
+                spectralFilter,
                 reflectance,
                 BSDF_EVENT_DELTA | BSDF_EVENT_REFLECTION,
                 true
@@ -87,12 +108,16 @@ const Sample =  /* glsl */`
             return BSDFSample(-viewDirection, material.baseColor, 1.0 - reflectance, transmissionFlags, true);
         }
 
-        // Radiance changes by (eta_t / eta_i)^2 across the interface, so a
-        // camera path carries the inverse factor. It cancels once the path
-        // leaves the object again (Veach 1997, section 5.2).
+        // A camera path carries the inverse radiance factor; it cancels once
+        // the path leaves the object again.
+        #ifdef ADJOINT_TRANSPORT
+        vec3 refractionWeight = material.baseColor;
+        #else
+        vec3 refractionWeight = material.baseColor * relativeIor * relativeIor;
+        #endif
         return BSDFSample(
             normalize(refract(-viewDirection, surfaceNormal, relativeIor)),
-            material.baseColor * relativeIor * relativeIor,
+            refractionWeight * spectralFilter,
             1.0 - reflectance,
             transmissionFlags,
             true

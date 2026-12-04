@@ -5,7 +5,11 @@ needed to improve correctness, observability, convergence, and maintainability.
 
 ## Current Baseline
 
-- The integrator uses pure BSDF path sampling without NEE or MIS.
+- The integrator samples analytic point, spot, directional, and rectangular
+  lights directly and combines rectangle and BSDF sampling with MIS.
+  Environment and emissive-mesh lighting still use path hits.
+- The optional light-tracing pass approximates first-surface dielectric
+  caustics. The procedural lights room demonstrates it on a glass egg.
 - Each path-loop iteration performs one scene intersection. The next ray is not
   intersected eagerly and then intersected again on the following iteration.
 - `BSDFSample` returns direction, weight, PDF, event flags, and validity as one
@@ -29,8 +33,10 @@ needed to improve correctness, observability, convergence, and maintainability.
 - `SceneCompiler`, `GpuSceneEncoder`, and `CompiledScene` separate scene
   compilation, encoding, ownership, and rendering concerns.
 - Scene triangles are collected as flat world-space Float32 arrays, including
-  skinned and morphed positions and skinned normals, and the BVH comes from
-  `extend/partition`.
+  skinned and morphed positions and normals, and the BVH comes from
+  `extend/partition`. Scenes compiled with `{ dynamic: true }` are
+  re-collected and refit, or rebuilt past an SAH threshold, on every animated
+  frame.
 - Deterministic tests cover BSDF/PDF consistency, GPU layout contracts, compiler
   ownership, finite scene buffers, and light interfaces.
 
@@ -133,8 +139,9 @@ needed to improve correctness, observability, convergence, and maintainability.
 - Move expensive compilation to a worker with progress reporting and
   cancellation.
 - Add explicit support policies for instancing, skinning, morph targets, and
-  dynamic transforms. Skinning and morph positions are covered by the BVH
-  refit policy; instancing and morph normals remain open.
+  dynamic transforms. Skinning, morph positions and normals, and dynamic
+  transforms are covered by `CompiledScene.updateGeometry`; instancing
+  remains open.
 - Separate material-only updates from full geometry and BVH rebuilds.
 - Replace maximum-resolution texture-array expansion with a documented texture
   packing or resampling policy.
@@ -170,22 +177,28 @@ Done:
   in leaf order, and uploads the nodes unchanged as two RGBA32UI texels per
   node (GPU scene layout version 2). The shader reads relative children and
   the flags word directly. `Triangle`, `BVHNode`, and `BVHBuilder` are gone.
+- Animated geometry
+  ([decision](../docs/decisions/2026-11-26-animated-path-tracing.md)):
+  `SceneCompiler.compile(root, { dynamic: true })` keeps the collected
+  triangles and tree, and `CompiledScene.updateGeometry` re-collects them,
+  refits, rebuilds above 1.5 times the SAH cost of the last build, and
+  rewrites both data textures in place. Morph target normals are blended
+  before skinning. `examples/pathTracingAnimated.html` shows skinned and
+  morphed models with refit and rebuild timings;
+  `examples/pathTracing.html` stays a static-scene example with a live stats
+  panel. Follow-ups are in
+  [Animated path tracing follow-ups](../docs/todos/animated-path-tracing.md).
 
 Next, in order:
 
-1. Animated geometry: mark dynamic meshes at compile time, refit them every
-   frame, rebuild above the SAH threshold, and re-upload their data.
-   `examples/pathTracing.html` stays a static-scene example with a live stats
-   panel (load, collect, BVH build, encode, and upload times, BVH shape, GPU
-   data sizes, samples per second); animated refit gets its own example.
-2. BVH comparison example (`examples/bvhCompare.html`, worker in
+1. BVH comparison example (`examples/bvhCompare.html`, worker in
    `examples/bvhCompare_bvhWorker.js`) as described in its decision record. It
    is in place with skinned, static, multi-mesh, and Draco models up to 320k
    triangles, a selectable slot grid and wipe view, per-level box display
    that the model can occlude, a traversal heat map, ray picking, and a
    brute-force check with progress. Open follow-ups are in
    [BVH comparison example follow-ups](../docs/todos/bvh-compare-example.md).
-3. Resolve the shader items in `docs/todos/bvh-shader-compatibility.md` when
+2. Resolve the shader items in `docs/todos/bvh-shader-compatibility.md` when
    the traversal shader is changed.
 
 ### Acceptance Criteria
@@ -215,14 +228,13 @@ Next, in order:
 
 ## P2: NEE and MIS
 
+- Implemented analytic light NEE, rectangular emitter MIS, and
+  transparency-aware shadow rays. See the
+  [lighting and caustic decision](../docs/decisions/2026-12-03-analytic-lights-and-caustics.md).
 - Add environment importance sampling with a distribution proportional to
   luminance multiplied by the spherical `sin(theta)` measure.
-- Add emissive-triangle or area-light sampling with explicit area-to-solid-angle
-  PDF conversion.
-- Add transparent-aware visibility rays.
-- Apply the same MIS heuristic to light-sampled contributions and BSDF paths
-  that hit an emitter or the environment.
-- Handle delta events without evaluating incompatible PDFs.
+- Add emissive-triangle light sampling with area-to-solid-angle PDF conversion
+  and extend MIS to emissive meshes and the environment.
 - Test constant environments, concentrated HDR emitters, small area lights,
   glossy materials, and occlusion before enabling MIS in the demo.
 

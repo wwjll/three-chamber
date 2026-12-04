@@ -5,6 +5,7 @@ import { Brdf } from '../../extend/path-tracing/shaders/brdf.glsl.js';
 import { Common } from '../../extend/path-tracing/shaders/common.glsl.js';
 import { Sample } from '../../extend/path-tracing/shaders/sample.glsl.js';
 import { Struct } from '../../extend/path-tracing/shaders/struct.glsl.js';
+import { Surface } from '../../extend/path-tracing/shaders/surface.glsl.js';
 
 const PI = Math.PI;
 const EPSILON = 1e-5;
@@ -172,9 +173,10 @@ test('shader exposes a structured BSDF sampling contract', () => {
 });
 
 test('every bounce spawns its ray on the side the new direction leaves through', () => {
-    assert.match(Common, /vec3 spawnRayOrigin\(vec3 position, vec3 geometricNormal, vec3 direction\)/);
+    assert.match(Surface, /vec3 spawnRayOrigin\(vec3 position, vec3 geometricNormal, vec3 direction\)/);
     assert.match(Common, /ray\.origin = spawnRayOrigin\(hit\.position, surfaceGeometricNormal, bsdfSample\.direction\);/);
     assert.doesNotMatch(Common, /\* RAY_OFFSET_EPSILON;/);
+    assert.doesNotMatch(Surface, /\* RAY_OFFSET_EPSILON;/);
 });
 
 test('mixed diffuse/GGX sampling matches its PDF at normal and grazing views', () => {

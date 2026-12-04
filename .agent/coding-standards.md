@@ -56,6 +56,19 @@
   no online model fits, generate geometry procedurally in the example's JS
   file, as `bvhCompare.js` does with its generated tube.
 
+## Example Inspection Panels
+
+- Every inspection panel in the top-left corner of an example (stats, timings,
+  scene info) must be collapsible to its title line. Add a button for it to the
+  GUI panel, for example `Collapse / expand stats`, and make the panel title
+  toggle it with a `▾` / `▸` marker, as `pathTracing.js` does.
+- Collapsing keeps the title line visible. Skip the stats refresh while the
+  panel is collapsed.
+- Use a different control, such as a switch that hides the whole panel, only
+  when the user asks for it explicitly for that example. Record that request
+  in the example's change log entry. `pathTracingLights.js` hides its panel
+  this way at the user's request.
+
 ## WSL Workspace Links
 
 - When the repository is opened through a Windows-hosted Codex workspace backed

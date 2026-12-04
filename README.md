@@ -1,6 +1,6 @@
 # three-chamber
 
-A collection of Three.js experiments, from robot kinematics and camera tooling
+A collection of three.js experiments, from robot kinematics and camera tooling
 to physically based rendering and shader effects.
 
 Each demo in `examples/` is a single page. The reusable parts behind them live
@@ -14,22 +14,17 @@ conventions they follow are in
 
 [Change Log](https://github.com/wwjll/three-chamber/blob/main/docs/changes/README.md)
 
-# How to run
+# Running Locally
 
 ```shell
 pnpm run start
 ```
 
-Static asset server runs on port `2000` by default.
-If assets fail to load, check whether the asset server is running and whether port `2000` is reachable.
+This starts the Parcel dev server for `examples/` on port `1234` and a static
+server for `assets/` on port `2000`. If models or textures fail to load, check
+that the asset server is running and port `2000` is reachable.
 
-# My Blog
-
-Find more in my blog : [juejin](https://juejin.cn/user/46634010687316/posts)
-
-# Featured Projects
-
-# Kinematic and Robotic
+# Kinematics and Robotics
 
 -   **IK Model Pick**
 
@@ -37,7 +32,7 @@ Find more in my blog : [juejin](https://juejin.cn/user/46634010687316/posts)
 
     [Preview](https://wwjll.github.io/three-chamber/ikModelPick.html)
 
-    ![IK Model Pick](./assets/docs/IKModelPick.gif)
+    ![IK Model Pick](./assets/pics/IKModelPick.gif)
 
 -   **Simple IK**
 
@@ -46,65 +41,99 @@ Find more in my blog : [juejin](https://juejin.cn/user/46634010687316/posts)
 
     [Preview](https://wwjll.github.io/three-chamber/ik.html)
 
-    ![Simple IK](./assets/docs/SimpleIK.gif)
+    ![Simple IK](./assets/pics/SimpleIK.gif)
 
 # Editors
 
 -   **Camera Editor**
 
-    Spline-based camera animation editor for smooth, programmable shots
+    Spline-based camera animation editor for smooth, programmable shots.
 
     [Preview](https://wwjll.github.io/three-chamber/cameraEditor.html)
 
-    ![CameraEditor](./assets/docs/CameraEditor.gif)
+    ![Camera Editor](./assets/pics/CameraEditor.gif)
 
 # Rendering
 
--   **Path-Tracing**
+-   **Path Tracing**
 
-    A path-tracing demo built on Three.js.
+    Progressive WebGL path tracer for glTF scenes with HDR environment lighting and PBR materials, traced through the typed-array BVH in `extend/partition`.
+    Tiled rendering splits each frame into an adjustable grid, and a stats panel reports load, compile, BVH and GPU data timings.
 
     [Preview](https://wwjll.github.io/three-chamber/pathTracing.html)
 
-    ![PathTracing](./assets/docs/PathTracing.gif)
+    ![Path Tracing](./assets/pics/PathTracing.gif)
 
 -   **Path Tracing Transmission**
 
     Test bed for glass and other transmissive materials in the path tracer.
-    A sphere and a prism on a checker floor make refraction easy to read, and the DragonAttenuation model adds coloured volume absorption through `KHR_materials_transmission` and `KHR_materials_volume`.
+    A prism (the default) and a sphere on a checker floor make refraction easy to read, and the DragonAttenuation model adds colored volume absorption through `KHR_materials_transmission` and `KHR_materials_volume`.
     The panel edits color, IOR, thickness and attenuation, and a raster view renders the same scene with three.js transmission as a reference.
 
     [Preview](https://wwjll.github.io/three-chamber/pathTracingTransmission.html)
 
-    ![Path Tracing Transmission](./assets/docs/PathTracingTransmission.gif)
+    ![Path Tracing Transmission](./assets/pics/PathTracingTransmission.gif)
+
+-   **Path Tracing Animated**
+
+    Path tracing of animated glTF models with BrainStem selected by default and Michelle available in the model menu. If a model fails to load, the demo uses the same procedurally generated bending tube as BVH Compare.
+    Each frame refits the BVH and rebuilds it only when its SAH cost drifts past a threshold, and the stats panel compares that with rebuilding every frame.
+    Playback is drawn by the three.js rasterizer. Press `Render (path trace)` to freeze the current pose and path trace it, and `Play (raster)` to resume.
+
+    [Preview](https://wwjll.github.io/three-chamber/pathTracingAnimated.html)
+
+    ![Path Tracing Animated](./assets/pics/PathTracingAnimated.gif)
+
+-   **Path Tracing Lights**
+
+    A procedural room lit by a desk spotlight, a point uplighter, and a rectangular wall panel. Toggle the caustic pass to compare how the glass egg focuses light onto the table.
+
+    [Preview](https://wwjll.github.io/three-chamber/pathTracingLights.html)
+
+    ![Path Tracing Lights](./assets/pics/PathTracingLights.gif)
+
+# Space Partition
 
 -   **BVH Compare**
 
-    Side-by-side comparison of BVH build settings on the same model: SAH or center splits, bin counts, and leaf sizes, in a grid of up to 3×3 views.
+    Side-by-side comparison of BVH build settings on the same model, the animated Soldier by default: SAH or center splits, bin counts, and leaf sizes, in a grid of up to 3×3 views.
     Shows bounding boxes level by level, a traversal-cost heat map, single-ray picks, and refit versus rebuild while the model animates.
     Builds run in Web Workers on the reusable typed-array BVH in `extend/partition`.
     The BVH draws on ideas from [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) by Garrett Johnson.
 
     [Preview](https://wwjll.github.io/three-chamber/bvhCompare.html)
 
-    ![BVH Compare](./assets/docs/BVHCompare.gif)
+    ![BVH Compare](./assets/pics/BVHCompare.gif)
 
 # Animation
 
--   **TowerMotion**
+-   **Tower Motion**
 
-    Lightweight BIM building animation controller with timeline-friendly motion
+    Lightweight animation controller for BIM models with timeline-friendly motion.
 
     [Preview](https://wwjll.github.io/three-chamber/towerMotion.html)
 
-    ![TowerMotion](./assets/docs/TowerMotion.gif)
-    
+    ![Tower Motion](./assets/pics/TowerMotion.gif)
+
 # Visual Effects
+
+-   **Outline Styles**
+
+    White-background post-processing with six presets: technical illustration, clay model, patent line art, cartoon ink, comic halftone, and pencil sketch. Compare with the original render and adjust the outlines.
+    The demo loads Khronos's [Sponza](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Sponza) and the animated Michelle from the three.js examples; skinned meshes are outlined every frame while they play. A procedural arcade courtyard is shown while scenes load and when they are unavailable.
+
+    [Preview](https://wwjll.github.io/three-chamber/outlineStyles.html)
+
+    ![Outline Styles](./assets/pics/OutlineStyles.gif)
 
 -   **Dissolve**
 
-    Custom dissolve shader driven by Three.js onBeforeCompile for art-directed fades
+    Custom dissolve shader injected through three.js `onBeforeCompile` for art-directed fades.
 
     [Preview](https://wwjll.github.io/three-chamber/dissolve.html)
 
-    ![Dissolve](./assets/docs/Dissolve.gif)
+    ![Dissolve](./assets/pics/Dissolve.gif)
+
+# Blog
+
+More articles on my [Juejin blog](https://juejin.cn/user/46634010687316/posts).

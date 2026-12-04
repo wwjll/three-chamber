@@ -1,9 +1,7 @@
-import { maxPathBounces, maxTransparentSteps } from '../Constants.js'
-
+// The camera path integrator. It runs after SceneShader (scene.glsl.js) in
+// the path tracing fragment shader.
 const Common =  /* glsl */`
-    #define MAX_BOUNCES ${maxPathBounces}
     #define RUSSIAN_ROULETTE_START_DEPTH 3
-    #define MAX_TRANSPARENT_SURFACE_STEPS ${maxTransparentSteps}
 
     #define PATH_TERMINATION_NONE 0
     #define PATH_TERMINATION_ENVIRONMENT 1
@@ -22,29 +20,17 @@ const Common =  /* glsl */`
     #define PATH_FAILURE_RADIANCE uint(64)
     #define PATH_FAILURE_EXTREME uint(128)
 
-    bool isFiniteFloat(float value) {
-        return !isnan(value) && !isinf(value);
-    }
-
-    bool isFiniteVec2(vec2 value) {
-        return all(not(isnan(value))) && all(not(isinf(value)));
-    }
-
-    bool isFiniteVec3(vec3 value) {
-        return all(not(isnan(value))) && all(not(isinf(value)));
-    }
-
-    float maxComponent(vec3 value) {
-        return max(value.r, max(value.g, value.b));
-    }
-
-    // A new ray starts on the side of the surface it leaves through, so a
-    // refracted ray starts inside the object and a reflected ray outside.
-    // Rounding error in the hit position grows with its magnitude, so the
-    // offset grows with it instead of staying a fixed world-space distance.
-    vec3 spawnRayOrigin(vec3 position, vec3 geometricNormal, vec3 direction) {
-        float offset = RAY_OFFSET_EPSILON * (1.0 + maxComponent(abs(position)));
-        return position + geometricNormal * (dot(direction, geometricNormal) < 0.0 ? -offset : offset);
+    Ray createCameraRay() {
+        setRandomBounce(uint(0));
+        beginRandomDomain(RNG_DOMAIN_PIXEL);
+        vec2 pixelOffset = vec2((rand() - 0.5), (rand() - 0.5));
+        vec2 uv = ((gl_FragCoord.xy + pixelOffset) / resolution) * 2.0 - 1.0;
+        vec4 clipPosition = vec4(uv, 1.0, 1.0);
+        vec4 viewPosition = projectionMatrixInverse * clipPosition;
+        viewPosition /= max(viewPosition.w, EPSILON);
+        vec3 worldPosition = (matrixWorld * viewPosition).xyz;
+        vec3 direction = normalize(worldPosition - cameraOrigin);
+        return Ray(cameraOrigin, direction);
     }
 
     PathDiagnostic createPathDiagnostic() {
@@ -74,106 +60,22 @@ const Common =  /* glsl */`
         }
     }
 
+    // Adds one radiance contribution after recording it in the diagnostic.
+    // Returns false once the path has to stop on a non-finite value.
+    bool addContribution(inout PathDiagnostic diagnostic, int bounce, inout vec3 radiance, vec3 contribution) {
+        diagnostic.maxContribution = max(diagnostic.maxContribution, maxComponent(abs(contribution)));
+        inspectPathValue(diagnostic, bounce, contribution, PATH_FAILURE_CONTRIBUTION);
+        if(diagnostic.terminationReason == PATH_TERMINATION_NON_FINITE) {
+            return false;
+        }
+        radiance += contribution;
+        inspectPathValue(diagnostic, bounce, radiance, PATH_FAILURE_RADIANCE);
+        return diagnostic.terminationReason != PATH_TERMINATION_NON_FINITE;
+    }
+
     vec3 materialIdDebugColor(float materialIndex) {
         float id = materialIndex + 1.0;
         return fract(vec3(id * 0.37, id * 0.61, id * 0.83));
-    }
-
-    Material getSceneSurfaceMaterial(float materialIndex, vec2 uv, out vec3 baseColor, out float alpha) {
-        Material sceneMaterial = getSceneMaterial(materialIndex);
-        baseColor = sceneMaterial.baseColor;
-        alpha = sceneMaterial.alpha;
-
-        if(hasTextureIndex(sceneMaterial.albedoTextureIndex)) {
-            vec4 albedoSample = sampleSceneAlbedoTexture(sceneMaterial.albedoTextureIndex, uv);
-            baseColor *= albedoSample.rgb;
-            alpha *= albedoSample.a;
-        }
-
-        return sceneMaterial;
-    }
-
-    void applyResolvedSceneMaterial(inout RayHit hit, Material sceneMaterial, vec3 resolvedBaseColor, float resolvedAlpha) {
-        hit.material.alpha = resolvedAlpha;
-        hit.material.alphaMode = sceneMaterial.alphaMode;
-        hit.material.doubleSided = sceneMaterial.doubleSided;
-        hit.material.baseColor = resolvedBaseColor;
-        hit.material.transmission = sceneMaterial.transmission;
-        hit.material.IOR = sceneMaterial.IOR;
-        hit.material.thickness = sceneMaterial.thickness;
-        hit.material.absorption = sceneMaterial.absorption;
-
-        hit.material.roughness = clamp(sceneMaterial.roughness, 0.02, 1.0);
-        if(hasTextureIndex(sceneMaterial.metallicRoughnessTextureIndex)) {
-            hit.material.roughness *= sampleSceneMetallicRoughnessTexture(sceneMaterial.metallicRoughnessTextureIndex, hit.uv).g;
-        }
-        hit.material.roughness = clamp(hit.material.roughness, 0.02, 1.0);
-
-        hit.material.metallic = clamp(sceneMaterial.metallic, 0.0, 1.0);
-        if(hasTextureIndex(sceneMaterial.metallicRoughnessTextureIndex)) {
-            hit.material.metallic *= sampleSceneMetallicRoughnessTexture(sceneMaterial.metallicRoughnessTextureIndex, hit.uv).b;
-        }
-        hit.material.metallic = clamp(hit.material.metallic, 0.0, 1.0);
-
-        hit.material.emissive = sceneMaterial.emissive;
-        if(hasTextureIndex(sceneMaterial.emissiveTextureIndex)) {
-            hit.material.emissive *= sampleSceneEmissiveTexture(sceneMaterial.emissiveTextureIndex, hit.uv).rgb;
-        }
-
-        if(hasTextureIndex(sceneMaterial.normalTextureIndex)) {
-            vec3 tangentSpaceNormal = sampleSceneNormalTexture(sceneMaterial.normalTextureIndex, hit.uv).xyz * 2.0 - 1.0;
-            tangentSpaceNormal.xy *= sceneMaterial.normalScale;
-            tangentSpaceNormal = normalize(tangentSpaceNormal);
-            hit.normal = normalize(
-                hit.tangent * tangentSpaceNormal.x +
-                hit.bitangent * tangentSpaceNormal.y +
-                hit.normal * tangentSpaceNormal.z
-            );
-            if(dot(hit.normal, hit.geometricNormal) < 0.0) {
-                hit.normal = -hit.normal;
-            }
-        }
-
-        if(dot(hit.normal, -hit.rayDirec) < 0.0) {
-            hit.normal = -hit.normal;
-        }
-    }
-
-    RayHit traceScene(Ray ray, inout vec3 transmissionFilter) {
-        Ray currentRay;
-        currentRay.origin = ray.origin;
-        currentRay.direction = ray.direction;
-
-        if(materialPreset != 0) {
-            return hitScene(currentRay);
-        }
-
-        for(int surfaceStep = 0; surfaceStep < MAX_TRANSPARENT_SURFACE_STEPS; ++surfaceStep) {
-            if(surfaceStep >= maxTransparentSteps) {
-                break;
-            }
-
-            RayHit hit = hitScene(currentRay);
-            if(!hit.isHit) {
-                return hit;
-            }
-
-            vec3 surfaceBaseColor = vec3(1.0);
-            float surfaceAlpha = 1.0;
-            Material sceneMaterial = getSceneSurfaceMaterial(hit.materialIndex, hit.uv, surfaceBaseColor, surfaceAlpha);
-
-            if(sceneMaterial.alphaMode >= 0.5 && sceneMaterial.alphaMode < 1.5 && surfaceAlpha < 0.5) {
-                currentRay.origin = spawnRayOrigin(hit.position, hit.geometricNormal, currentRay.direction);
-            } else if(sceneMaterial.alphaMode >= 1.5 && surfaceAlpha < 1.0 - EPSILON) {
-                transmissionFilter *= mix(vec3(1.0), surfaceBaseColor, clamp(surfaceAlpha, 0.0, 1.0));
-                currentRay.origin = spawnRayOrigin(hit.position, hit.geometricNormal, currentRay.direction);
-            } else {
-                applyResolvedSceneMaterial(hit, sceneMaterial, surfaceBaseColor, surfaceAlpha);
-                return hit;
-            }
-        }
-
-        return createHit();
     }
 
     vec3 renderDebugHit(
@@ -235,11 +137,63 @@ const Common =  /* glsl */`
         return materialBase;
     }
 
+    // Next event estimation at a non-delta vertex. Only the opaque part of
+    // the material, (1 - dielectric lobe weight) * f, can connect to a
+    // light, because the dielectric lobes are delta. A rect light sample
+    // carries the power heuristic weight that gatherRectLightEmission
+    // complements for BSDF samples; delta lights are only reachable here.
+    vec3 SampleDirectLighting(RayHit hit, vec3 viewDirection, vec3 surfaceNormal, vec3 tangent, vec3 bitangent) {
+        float opaqueWeight = 1.0 - dielectricLobeWeight(hit.material);
+        if(opaqueWeight <= 0.0) {
+            return vec3(0.0);
+        }
+        LightSample lightSample = SampleSceneLight(hit.position);
+        if(!lightSample.valid) {
+            return vec3(0.0);
+        }
+        vec3 lightDirection = lightSample.direction;
+        float cosine = dot(lightDirection, surfaceNormal);
+        if(cosine <= 0.0 || dot(lightDirection, hit.geometricNormal) <= 0.0) {
+            return vec3(0.0);
+        }
+        vec3 bsdf = opaqueWeight * BSDFEvaluate(viewDirection, surfaceNormal, lightDirection, tangent, bitangent, hit.material);
+        if(maxComponent(bsdf) <= 0.0) {
+            return vec3(0.0);
+        }
+
+        float misWeight = 1.0;
+        if((lightSample.flags & LIGHT_EVENT_AREA) != uint(0)) {
+            float bsdfPdf = opaqueWeight * BSDFPDF(viewDirection, surfaceNormal, lightDirection, hit.material);
+            misWeight = powerHeuristic(lightSample.pdf, bsdfPdf);
+        }
+        // Stopping just short of the sampled point keeps geometry that
+        // touches a rect light from shadowing it.
+        vec3 visibility = traceShadow(
+            spawnRayOrigin(hit.position, hit.geometricNormal, lightDirection),
+            lightDirection,
+            lightSample.distance * (1.0 - 1e-4),
+            true
+        );
+        return bsdf * cosine * lightSample.radiance * visibility * misWeight / lightSample.pdf;
+    }
+
     vec3 pathTrace(out PathDiagnostic diagnostic) {
         Ray ray = createCameraRay();
         vec3 radiance = vec3(0.0);
         vec3 throughput = vec3(1.0);
         diagnostic = createPathDiagnostic();
+        pathWavelength = 0.0;
+
+        // Which technique owns a rect light hit (see
+        // docs/decisions/2026-12-03-analytic-lights-and-caustics.md).
+        // Thin-walled transmissions keep the direction, so they leave this
+        // state alone, like alpha-blended layers do.
+        LightPathState lightState = createLightPathState();
+        // A non-delta vertex exists, and it was reached from the camera
+        // without any scattering or delta event in between.
+        bool hasVertex = false;
+        bool vertexSeenByCamera = false;
+        bool cameraTransparent = true;
 
         if(!isFiniteVec3(ray.origin) || !isFiniteVec3(ray.direction)) {
             recordPathFailure(diagnostic, 0, PATH_FAILURE_RAY);
@@ -257,7 +211,11 @@ const Common =  /* glsl */`
             diagnostic.pathLength = depth + 1;
 
             vec3 surfaceFilter = vec3(1.0);
-            RayHit hit = traceScene(ray, surfaceFilter);
+            vec3 lightEmission = vec3(0.0);
+            RayHit hit = traceSurfaces(ray, surfaceFilter, lightCount > 0, lightState, lightEmission);
+            if(maxComponent(lightEmission) > 0.0 && !addContribution(diagnostic, depth, radiance, throughput * lightEmission)) {
+                break;
+            }
             throughput *= surfaceFilter;
             inspectPathValue(diagnostic, depth, throughput, PATH_FAILURE_THROUGHPUT);
             if(diagnostic.terminationReason == PATH_TERMINATION_NON_FINITE) {
@@ -266,14 +224,9 @@ const Common =  /* glsl */`
 
             if(!hit.isHit) {
                 LightSample environmentLight = EvaluateEnvironmentLight(ray);
-                vec3 contribution = throughput * environmentLight.radiance;
-                diagnostic.maxContribution = max(diagnostic.maxContribution, maxComponent(abs(contribution)));
-                inspectPathValue(diagnostic, depth, contribution, PATH_FAILURE_CONTRIBUTION);
-                if(diagnostic.terminationReason == PATH_TERMINATION_NON_FINITE) {
+                if(!addContribution(diagnostic, depth, radiance, throughput * environmentLight.radiance)) {
                     break;
                 }
-                radiance += contribution;
-                inspectPathValue(diagnostic, depth, radiance, PATH_FAILURE_RADIANCE);
                 diagnostic.terminationReason = diagnostic.terminationReason == PATH_TERMINATION_NONE
                     ? PATH_TERMINATION_ENVIRONMENT
                     : diagnostic.terminationReason;
@@ -310,18 +263,7 @@ const Common =  /* glsl */`
                 );
             }
 
-            vec3 emissionContribution = throughput * EvaluateSurfaceEmission(hit);
-            diagnostic.maxContribution = max(
-                diagnostic.maxContribution,
-                maxComponent(abs(emissionContribution))
-            );
-            inspectPathValue(diagnostic, depth, emissionContribution, PATH_FAILURE_CONTRIBUTION);
-            if(diagnostic.terminationReason == PATH_TERMINATION_NON_FINITE) {
-                break;
-            }
-            radiance += emissionContribution;
-            inspectPathValue(diagnostic, depth, radiance, PATH_FAILURE_RADIANCE);
-            if(diagnostic.terminationReason == PATH_TERMINATION_NON_FINITE) {
+            if(!addContribution(diagnostic, depth, radiance, throughput * EvaluateSurfaceEmission(hit))) {
                 break;
             }
             if(depth >= maxBounce) {
@@ -340,6 +282,13 @@ const Common =  /* glsl */`
             if(hit.material.doubleSided > 0.5) {
                 surfaceNormal = surfaceGeometricNormal;
                 getTangent(surfaceNormal, tangent, bitangent);
+            }
+
+            if(lightCount > 0) {
+                vec3 directLight = SampleDirectLighting(hit, viewDirection, surfaceNormal, tangent, bitangent);
+                if(!addContribution(diagnostic, depth, radiance, throughput * directLight)) {
+                    break;
+                }
             }
 
             BSDFSample bsdfSample = SampleBSDF(
@@ -378,6 +327,23 @@ const Common =  /* glsl */`
             inspectPathValue(diagnostic, depth, throughput, PATH_FAILURE_THROUGHPUT);
             if(diagnostic.terminationReason == PATH_TERMINATION_NON_FINITE) {
                 break;
+            }
+
+            // A BSDF-sampled rect light hit after a non-delta vertex is MIS
+            // weighted against light sampling from that vertex. After a true
+            // delta event no light sample could have produced the path, so it
+            // counts fully, unless the caustic pass owns it: light, delta
+            // events, then a vertex the camera sees directly.
+            bool deltaEvent = (bsdfSample.flags & BSDF_EVENT_DELTA) != uint(0);
+            bool thinTransmission = deltaEvent && transmitted && hit.material.thickness <= 0.0;
+            if(!deltaEvent) {
+                vertexSeenByCamera = cameraTransparent;
+                hasVertex = true;
+                cameraTransparent = false;
+                lightState = LightPathState(hit.position, bsdfSample.pdf, LIGHT_HIT_MIS);
+            } else if(!thinTransmission) {
+                cameraTransparent = false;
+                lightState.mode = causticPass != 0 && hasVertex && vertexSeenByCamera ? LIGHT_HIT_SKIP : LIGHT_HIT_FULL;
             }
 
             float maxThroughput = maxComponent(throughput);
@@ -429,7 +395,7 @@ const Common =  /* glsl */`
     
     void main(void) {
     
-        seed = updateSeed(samples);
+        seed = updateSeed(uvec2(ivec2(gl_FragCoord.xy)), samples);
         
         PathDiagnostic diagnostic;
         vec3 sampleRadiance = pathTrace(diagnostic);
