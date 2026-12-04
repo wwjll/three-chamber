@@ -134,6 +134,16 @@ that the asset server is running and port `2000` is reachable.
 
     ![Dissolve](./assets/pics/Dissolve.gif)
 
+-   **Mimic Roaming**
+
+    Inspired by Cartesian Caramel's [How to make the Mini Mimic Effect in Blender 3.2](https://www.youtube.com/watch?v=dtmostVVuv8), remade in three.js.
+
+    A tentacle creature that runs the Geometry Nodes "mini mimic" setup in real time in an endless world. Click or tap a spot to mark it red, and the creature walks there. The world is generated in 16 m chunks around the creature by `extend/roaming`: walls of mixed heights, pillars, stairs to a landing, and low blocks. Each chunk is hashed from its coordinates, so it comes back unchanged after it is unloaded. A minimap in the bottom-left corner flashes chunks green as they load and red as they unload. The creature walks on a smoothed distance field of the scene. It climbs walls, moves from wall to wall, and takes stairs like a ramp. Floor anchors are hashed per grid cell, and wall anchors are scattered once per face. Each anchor's leg curve is mixed toward the core, and the anchor's distance trims how far the curve grows. Legs whose path to the core is blocked by a wall retract. Ends-masked noise and the tapered tube are computed in one instanced vertex shader, which also drives the shadow pass.
+
+    [Preview](https://wwjll.github.io/three-chamber/mimicRoaming.html)
+
+    ![Mimic Roaming](./assets/pics/MimicRoaming.gif)
+
 # Blog
 
 More articles on my [Juejin blog](https://juejin.cn/user/46634010687316/posts).

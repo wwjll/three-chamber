@@ -69,6 +69,32 @@
   in the example's change log entry. `pathTracingLights.js` hides its panel
   this way at the user's request.
 
+## Example Input
+
+- Every mouse and keyboard interaction in an example must also work on touch
+  screens, so the same page runs on PC and on mobile.
+- Use Pointer Events (`pointerdown`, `pointermove`, `pointerup`,
+  `pointercancel`) instead of separate mouse and touch handlers. They cover
+  mouse, touch, and pen.
+- Separate a tap or click from a drag with a small movement threshold, for
+  example 6 CSS pixels between `pointerdown` and `pointerup`, so orbiting the
+  camera does not also trigger a click action.
+- Act only on the primary pointer (`event.isPrimary`). Cancel a pending tap
+  when a second pointer goes down, so pinch and two-finger pan stay camera
+  gestures. `mimicRoaming.js` follows this pattern.
+- Do not rely on hover or on the keyboard alone. Give every keyboard shortcut
+  an equivalent GUI control, and make hover-only feedback reachable by a tap.
+- Keep `touch-action: none` on the canvas so the browser does not scroll or
+  zoom the page during a gesture. `OrbitControls` sets it on its element.
+
+## Attribution
+
+- When an example or feature comes from someone else's idea, tutorial, or
+  work, credit it in one short line with a link in the README entry and in
+  the change log entry. Examples: "Inspired by …", "Originated from …",
+  "Remade from … in three.js".
+- Repeat the credit in the example's header comment.
+
 ## WSL Workspace Links
 
 - When the repository is opened through a Windows-hosted Codex workspace backed
