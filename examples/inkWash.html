@@ -1,0 +1,71 @@
+<html>
+
+<head>
+    <title>Ink Wash</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1" />
+    <style>
+        html,
+        body {
+            padding: 0;
+            margin: 0;
+            overflow: hidden;
+            background: #efe7d6;
+            font-family: monospace;
+        }
+
+        #stats {
+            position: absolute;
+            left: 10px;
+            top: 10px;
+            padding: 6px 8px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 6px;
+            background: rgba(12, 15, 20, 0.78);
+            color: #e6edf3;
+            font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            pointer-events: none;
+        }
+
+        #stats-title {
+            color: #8ed7ff;
+            margin-bottom: 2px;
+            cursor: pointer;
+            pointer-events: auto;
+            user-select: none;
+        }
+
+        #stats-body {
+            white-space: pre;
+        }
+
+        #seal {
+            position: absolute;
+            right: 28px;
+            bottom: 28px;
+            padding: 4px 5px;
+            border: 2px solid #f3e9e2;
+            border-radius: 3px;
+            outline: 2px solid #a8322a;
+            background: #a8322a;
+            color: #f3e9e2;
+            font: bold 17px/1.05 "STKaiti", "KaiTi", "Kaiti SC", serif;
+            writing-mode: vertical-rl;
+            opacity: 0.88;
+            pointer-events: none;
+            user-select: none;
+        }
+    </style>
+    <link rel="shortcut icon" href="#">
+</head>
+
+<body>
+    <div id="stats" role="status">
+        <div id="stats-title" title="Click to collapse or expand">▾ Loading…</div>
+        <div id="stats-body"></div>
+    </div>
+    <div id="seal" aria-hidden="true">水墨</div>
+    <script type="module" src="inkWash.js"></script>
+</body>
+
+</html>

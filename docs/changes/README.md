@@ -2,6 +2,7 @@
 
 ## Entries
 
+- [2026-12-04 · Add the Ink Wash example and a reusable ink wash pass](./2026-12-04-ink-wash.md)
 - [2026-12-04 · Add the Mimic Roaming example and an endless roaming world](./2026-12-04-mimic-roaming.md)
 - [2026-12-03 · Add analytic lighting and a caustic room example](./2026-12-03-analytic-lights-and-caustics.md)
 - [2026-11-26 · Add animated path tracing and morph target normals](./2026-11-26-animated-path-tracing.md)

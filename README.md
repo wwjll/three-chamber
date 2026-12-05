@@ -126,6 +126,18 @@ that the asset server is running and port `2000` is reachable.
 
     ![Outline Styles](./assets/pics/OutlineStyles.gif)
 
+-   **Ink Wash**
+
+    Inspired by Bennett Poh's [Forgotten Colors: Capturing Sumi-e in 3D](https://bentobaux.github.io/posts/forgotten-colors-capturing-sumi-e-in-3d).
+
+    A reusable pass that paints 3D scenes as Chinese ink wash, with ink shades, brush strokes, mist and paper bleed. Switch between a procedural shan shui landscape and Littlest Tokyo, in pure ink or traditional colour palettes.
+
+    Models: Littlest Tokyo by Glen Fox (CC BY 4.0) and Stork by mirada via the three.js examples.
+
+    [Preview](https://wwjll.github.io/three-chamber/inkWash.html) · [Change log](./docs/changes/2026-12-04-ink-wash.md)
+
+    ![Ink Wash](./assets/webp/InkWash.webp)
+
 -   **Dissolve**
 
     Custom dissolve shader injected through three.js `onBeforeCompile` for art-directed fades.
