@@ -27,12 +27,10 @@ const KHRONOS_MODEL_PATH = 'https://raw.githubusercontent.com/KhronosGroup/glTF-
 // The glTF-Sample-Assets FlightHelmet lenses use KHR_materials_transmission, which the path tracer does not
 // support yet. The legacy glTF-Sample-Models copy uses alphaMode BLEND, so the lenses stay see-through.
 const KHRONOS_LEGACY_MODEL_PATH = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/';
-const THREE_MODEL_PATH = 'https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/models/gltf/';
 const DRACO_PATH = 'https://raw.githubusercontent.com/mrdoob/three.js/r187/examples/jsm/libs/draco/gltf/';
 const modelUrls = {
     DamagedHelmet: `${KHRONOS_MODEL_PATH}DamagedHelmet/glTF/DamagedHelmet.gltf`,
     FlightHelmet: `${KHRONOS_LEGACY_MODEL_PATH}FlightHelmet/glTF/FlightHelmet.gltf`,
-    Nemetona: `${THREE_MODEL_PATH}nemetona.glb`,
     TorusKnot: null,
 };
 const modelOptions = Object.fromEntries(Object.keys(modelUrls).map((name) => [name, name]));
@@ -68,7 +66,7 @@ let currentModelHasAlbedoTexture = false;
 let resumeTraceTimer = null;
 const BG_COLOR = 0x333333;
 const sceneParams = {
-    model: 'DamagedHelmet',
+    model: 'FlightHelmet',
     environment: 'Daytime',
 };
 const materialParams = {
@@ -78,7 +76,7 @@ const materialParams = {
 };
 const renderParams = {
     bounceCount: 2,
-    transparentSteps: 1,
+    transparentSteps: 3,
     tilesX: 1,
     tilesY: 1,
     renderScale: 1,

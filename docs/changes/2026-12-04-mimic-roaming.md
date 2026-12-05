@@ -74,7 +74,7 @@ stairs instead of a flat plane.
 - The stats panel labels tentacles as instances and reports the tentacle
   geometry as vertices per leg times instances, drawn in two draw calls (main
   and shadow).
-- Added `assets/pics/MimicRoaming.gif` to the README entry: 960 by 600, 256
+- Added a GIF to the README entry: 960 by 600, 256
   colors, 75 frames over 8 seconds, 4.4 MB. It was captured from the default
   state in headless Chrome on the GPU. One click sends the creature up a wall,
   and the minimap flashes the chunks that load. A second click on the floor

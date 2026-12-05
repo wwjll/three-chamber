@@ -14,15 +14,28 @@
             font-family: monospace;
         }
 
-        #info {
-            color: white;
+        #stats {
             position: absolute;
             left: 10px;
-            bottom: 10px;
-            opacity: 0.5;
+            top: 10px;
+            padding: 6px 8px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 6px;
+            background: rgba(12, 15, 20, 0.78);
+            color: #e6edf3;
+            font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            pointer-events: none;
         }
 
-        #output {
+        #stats-title {
+            color: #8ed7ff;
+            margin-bottom: 2px;
+            cursor: pointer;
+            pointer-events: auto;
+            user-select: none;
+        }
+
+        #stats-body {
             white-space: pre;
         }
 
@@ -137,8 +150,9 @@
 </head>
 
 <body>
-    <div id="info">
-        <div id="output" role="status"></div>
+    <div id="stats" role="status">
+        <div id="stats-title" title="Click to collapse or expand">▾ Dissolve · loading…</div>
+        <div id="stats-body"></div>
     </div>
     <details id="dissolve-controls" open hidden>
         <summary>Dissolve</summary>

@@ -108,14 +108,18 @@
 
 ## WSL Preview Server
 
-- When developing in WSL, preview built examples at
-  `http://localhost:1234/examples/bundle/<example>.html` and use this prefix
-  for every preview link given to the user. WSL forwards `localhost` to
-  Windows. Do not link the WSL VM IP; it changes when WSL restarts.
+- When developing in WSL, preview examples at
+  `http://localhost:1234/<example>.html` and use this prefix for every
+  preview link given to the user. `http://localhost:1234/` lists every
+  example. WSL forwards `localhost` to Windows. Do not link the WSL VM IP; it
+  changes when WSL restarts.
 - `getAssetURL()` sends `localhost` pages to the asset origin
-  `http://localhost:2000/`, so two servers must run: `http-server -p 1234 -c-1
-  --cors` at the repository root and `http-server -p 2000 -c-1 --cors` in
-  `assets/`, the same asset server `pnpm start` runs.
+  `http://localhost:2000/`, so two servers must run: the Parcel dev server
+  for `examples/` on 1234 and `http-server -p 2000 -c-1 --cors` in `assets/`,
+  the same two servers `pnpm start` runs.
+- `.proxyrc.js` adds the example list at `/` to the Parcel dev server. It
+  also redirects a page requested in another letter case, or under the old
+  `/examples/bundle/` prefix, to the page Parcel serves.
 - Run both as enabled systemd user services so they start with WSL, and enable
   lingering once with `loginctl enable-linger <user>`. This needs
   `systemd=true` under `[boot]` in `/etc/wsl.conf`. Do not use transient
@@ -125,21 +129,24 @@
   ```ini
   # ~/.config/systemd/user/three-chamber-preview.service
   [Unit]
-  Description=three-chamber example preview on 1234
+  Description=three-chamber Parcel dev server for examples on 1234
 
   [Service]
-  WorkingDirectory=/home/<user>/<repo>
-  ExecStart=/home/<user>/.nvm/versions/node/<version>/bin/node /home/<user>/<repo>/node_modules/http-server/bin/http-server -p 1234 -c-1 --cors
+  WorkingDirectory=/home/<user>/<repo>/examples
+  ExecStart=/home/<user>/.nvm/versions/node/<version>/bin/node /home/<user>/<repo>/node_modules/parcel/lib/bin.js serve ./*.html --dist-dir ./dev-bundle/ --port 1234 --no-cache
   Restart=on-failure
 
   [Install]
   WantedBy=default.target
   ```
 
-  The asset service is the same with `WorkingDirectory` set to
-  `/home/<user>/<repo>/assets` and `-p 2000`. Enable both with
-  `systemctl --user enable --now <service>`.
-- Run `pnpm run build-examples` after changes. The servers disable caching
-  (`-c-1`), so a browser refresh loads the new bundle.
+  The asset service runs `node_modules/http-server/bin/http-server -p 2000
+  -c-1 --cors` with `WorkingDirectory` set to `/home/<user>/<repo>/assets`.
+  Enable both with `systemctl --user enable --now <service>`. Stop the
+  preview service before running `pnpm start`; both use port 1234.
+- Parcel rebuilds on save, so a browser refresh loads the change. A build
+  error in any example makes every example page show the error, while the
+  list at `/` still loads. Run `pnpm run build-examples` only to check the
+  production bundle.
 - If a link does not respond, WSL may have shut down while idle. Open any WSL
   shell to start it, then check `systemctl --user status <service>`.

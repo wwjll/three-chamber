@@ -5,11 +5,13 @@ import {
     BufferGeometry,
     Float32BufferAttribute,
     Mesh,
+    MeshPhysicalMaterial,
     MeshStandardMaterial,
     PlaneGeometry,
     Scene,
     Skeleton,
     SkinnedMesh,
+    Texture,
     Uint16BufferAttribute,
     Vector3,
 } from 'three';
@@ -144,5 +146,37 @@ test('dynamic scenes refit and rebuild into the same textures', () => {
 
     compiledScene.dispose();
     staticScene.dispose();
+    geometry.dispose();
+});
+
+// The scene has one material, so its roughness, IOR, and dispersion sit at
+// floats 3, 18, and 23 of the material texture.
+test('updateMaterials rewrites material factors in place without touching the BVH', () => {
+    const glass = new MeshPhysicalMaterial({ transmission: 1, ior: 1.5, roughness: 0 });
+    const geometry = createTriangleGeometry();
+    const scene = new Scene();
+    scene.add(new Mesh(geometry, glass));
+    const compiledScene = new SceneCompiler().compile(scene);
+    const texture = compiledScene.material.dataTexture;
+    const bvhVersion = compiledScene.bvh.dataTexture.version;
+    const version = texture.version;
+
+    glass.ior = 2.1;
+    glass.roughness = 0.4;
+    glass.dispersion = 0.5;
+    compiledScene.updateMaterials();
+
+    const data = texture.image.data;
+    assert.equal(compiledScene.material.dataTexture, texture);
+    assert.ok(texture.version > version);
+    assert.equal(compiledScene.bvh.dataTexture.version, bvhVersion);
+    assert.ok(Math.abs(data[3] - 0.4) < 1e-6);
+    assert.ok(Math.abs(data[18] - 2.1) < 1e-6);
+    assert.ok(Math.abs(data[23] - 0.5) < 1e-6);
+
+    glass.map = new Texture();
+    assert.throws(() => compiledScene.updateMaterials(), /compile it again/);
+
+    compiledScene.dispose();
     geometry.dispose();
 });

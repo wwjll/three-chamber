@@ -50,7 +50,7 @@ function createEncodedScene(disposeCounts) {
 }
 
 test('GPU layout is internally consistent and generates shader limits', () => {
-    assert.equal(gpuSceneLayout.version, 5);
+    assert.equal(gpuSceneLayout.version, 6);
     assert.equal(gpuSceneLayout.triangle.stride, gpuSceneLayout.triangle.texels * 4);
     assert.equal(gpuSceneLayout.bvhNode.stride, gpuSceneLayout.bvhNode.texels * 4);
     assert.equal(gpuSceneLayout.material.stride, gpuSceneLayout.material.texels * 4);

@@ -9,6 +9,7 @@ class CompiledScene {
             material,
             light,
             lightRoot = null,
+            materialSource = null,
             bounds,
             stats,
             dynamicGeometry = null,
@@ -23,6 +24,7 @@ class CompiledScene {
         this.material = material;
         this.light = light;
         this.lightRoot = lightRoot;
+        this.materialSource = materialSource;
         this.bounds = bounds;
         this.stats = stats;
         this.dynamicGeometry = dynamicGeometry;
@@ -62,6 +64,17 @@ class CompiledScene {
         this.light.dataTexture.needsUpdate = true;
     }
 
+    // Rewrites the material texture in place after material factors such as
+    // color, roughness, transmission, IOR, or attenuation changed. Swapping a
+    // material or adding a texture map needs a new compile.
+    updateMaterials() {
+        if (!this.materialSource) {
+            throw new Error('[PathTracing] updateMaterials needs a scene compiled by SceneGenerator.');
+        }
+        this.materialSource.updateMaterials(this.material.dataTexture.image.data);
+        this.material.dataTexture.needsUpdate = true;
+    }
+
     dispose() {
         if (this.disposed) {
             return;
@@ -70,6 +83,7 @@ class CompiledScene {
         this.disposed = true;
         this.dynamicGeometry = null;
         this.lightRoot = null;
+        this.materialSource = null;
         this.triangle.dataTexture.dispose();
         this.bvh.dataTexture.dispose();
         this.material.dataTexture.dispose();

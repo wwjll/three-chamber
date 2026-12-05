@@ -3,17 +3,17 @@
 ## Reduce fireflies in the room example
 
 Use `pathTracingLights` with a fixed camera, lights, render scale, and sample
-count. Compare camera-only and combined output to identify whether bright
-outliers come from camera paths or photon splats. Measure highlight outliers
-and compare the mean and the glass egg's caustic against a long reference
-render so variance improvements preserve the intended lighting.
+count. The room no longer runs the caustic pass, so bright outliers come from
+camera paths. Measure highlight outliers and compare the mean against a long
+reference render so variance improvements preserve the intended lighting.
 
 ## Make smooth-surface caustics cheaper
 
-Profile photon tracing, camera visibility checks, and accumulation separately
-in the room. Improve time to reach comparable noise on the glass egg's
+Do this in the [dedicated caustic example](./transmission-effect-examples.md#caustics)
+once it exists. Profile photon tracing, camera visibility checks, and
+accumulation separately. Improve time to reach comparable noise on its
 caustic. Record frame time and the caustic's mean brightness at a fixed view
 and resolution before and after the change.
 
-After both improvements, refresh the README GIF and update the decision or
-change log with the measured results.
+After each improvement, refresh the affected README animation (WebP) and update the
+decision or change log with the measured results.

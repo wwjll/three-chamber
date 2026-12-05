@@ -48,7 +48,7 @@ moving objects needed their own page.
 - Added [Animated path tracing follow-ups](../todos/animated-path-tracing.md)
   and moved the animated upload item there from the shader todo.
 - Updated `.agent/path-tracer-roadmap.md` and added the example to the README.
-- Added a [looping browser GIF](../../assets/pics/PathTracingAnimated.gif)
+- Added a looping browser GIF
   showing BrainStem and the generated tube in motion and converging after
   playback pauses.
 

@@ -22,7 +22,15 @@ light onto a surface along paths that camera sampling rarely finds.
   example. The transmission example retains its prism geometry.
 - Documented the [lighting and caustic decisions](../decisions/2026-12-03-analytic-lights-and-caustics.md)
   and added [the room's rendering follow-ups](../todos/lights-and-caustics.md).
-- Added a [looping room GIF](../../assets/pics/PathTracingLights.gif): a
+- Added `outlineStyles` with six white-background presets for technical
+  illustration, clay model, patent line art, cartoon ink, comic halftone, and
+  pencil sketch. The controls adjust the outlines and compare them with the
+  original render. The example loads Khronos's
+  [Sponza](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Sponza)
+  and the animated Michelle from the three.js examples, with per-frame
+  outlines on skinned meshes. A procedural arcade courtyard appears while
+  scenes load or if they are unavailable.
+- Added a looping room GIF: a
   time-lapse of the default view converging from 20 to about 240 samples.
 - Re-recorded all 11 GIFs under the current media standards: 960×600,
   256 colors, 6 to 8 seconds, front views, and only the core interaction.

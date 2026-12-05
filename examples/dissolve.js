@@ -34,7 +34,6 @@ import { Fn, attribute, float, mix, mrt, output, pass, smoothstep, step, uint, u
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import Stats from 'three/examples/jsm/libs/stats.module.js';
 import { Pane } from 'tweakpane';
 
 import { getRenderLoopController } from '/extend/tools/Tool.js';
@@ -72,18 +71,26 @@ const progress = uniform(0);
 const edgeWidth = uniform(params.edgeWidth);
 const edgeColor = uniform(new Color(params.edgeColor));
 
-const modelStatus = document.querySelector('#output');
+const statsTitle = document.querySelector('#stats-title');
+const statsBody = document.querySelector('#stats-body');
 const progressPanel = document.querySelector('#dissolve-controls');
 const progressSlider = document.querySelector('#dissolve-progress');
 const progressValue = document.querySelector('#dissolve-progress-value');
 const sampleStatus = document.querySelector('#dissolve-sample');
 const sampleNoise = 0.60;
+const FRAME_RATE_WINDOW_MS = 500;
 
-let camera, scene, renderer, model, mixer, stats, particles, renderPipeline;
+let camera, scene, renderer, model, mixer, particles, renderPipeline;
 let hasMixerAnimation = false;
 let dissolveStep = 0;
 let dissolveTime = 0;
 let gatherLead = 0;
+let statsCollapsed = false;
+let loadingModel = '';
+let modelError = '';
+let shownModel = { name: '', failed: '', clip: '', meshes: 0, triangles: 0 };
+const frameRate = { start: 0, frames: 0, fps: 0 };
+const drawingSize = new Vector2();
 
 async function init() {
     renderer = new WebGPURenderer({ antialias: false });
@@ -162,8 +169,6 @@ async function init() {
     );
     renderPipeline = new RenderPipeline(renderer, scenePass.getTextureNode('output').add(vec4(glow.rgb, 0)));
 
-    stats = new Stats();
-    document.body.appendChild(stats.dom);
     renderLoop.configure({ fps: params.frameRate, render: renderFrame });
     await switchModel(params.model, materialNodes, false);
 
@@ -178,16 +183,21 @@ async function init() {
     });
 
     const actionsPane = new Pane({ container: document.querySelector('#dissolve-actions') });
+    statsTitle.addEventListener('click', toggleStatsPanel);
+    actionsPane.addButton({ title: 'Collapse / expand stats' }).on('click', toggleStatsPanel);
     actionsPane.addButton({ title: 'appear' }).on('click', () => startDissolve(0, params.dissolveSpeed));
     actionsPane.addButton({ title: 'disappear' }).on('click', () => startDissolve(1, -params.dissolveSpeed));
     const modelOptions = Object.keys(models).map((name) => ({ text: name, value: name }));
     const modelPicker = actionsPane.addBinding(params, 'model', { label: 'Model', options: modelOptions });
     modelPicker.on('change', async ({ value }) => {
         modelPicker.disabled = true;
+        modelError = '';
         try {
             await switchModel(value, materialNodes);
         } catch (error) {
-            modelStatus.textContent = `Could not switch to ${value}.`;
+            loadingModel = '';
+            modelError = `Could not switch to ${value}.`;
+            updateStats();
             console.error(error);
         } finally {
             modelPicker.disabled = false;
@@ -248,7 +258,8 @@ async function switchModel(name, materialNodes, reveal = true) {
     const { file, clip, preserveFraming } = models[name];
     let gltf;
     if (file) {
-        modelStatus.textContent = `Loading ${name}…`;
+        loadingModel = name;
+        updateStats();
         try {
             gltf = await modelLoader.loadAsync(file);
         } catch (error) {
@@ -266,11 +277,16 @@ async function switchModel(name, materialNodes, reveal = true) {
     }
 
     nextModel.frustumCulled = false;
+    let meshes = 0;
+    let triangles = 0;
     nextModel.traverse((object) => {
         if (!object.isMesh) {
             return;
         }
 
+        const { index, attributes } = object.geometry;
+        meshes++;
+        triangles += (index ?? attributes.position).count / 3;
         ensureDissolveUVs(object.geometry);
         object.castShadow = true;
         object.receiveShadow = true;
@@ -294,12 +310,17 @@ async function switchModel(name, materialNodes, reveal = true) {
     mixer?.clipAction(animation).play();
     hasMixerAnimation = mixer !== null;
     dissolveStep = 0;
+    loadingModel = '';
+    shownModel = {
+        name: fallback ? 'Torus Knot' : name,
+        failed: fallback ? name : '',
+        clip: animation?.name ?? '',
+        meshes,
+        triangles,
+    };
     setProgress(reveal || fallback ? 1 : 0);
     renderLoop.setContinuous(hasMixerAnimation);
     renderLoop.requestRender();
-    modelStatus.textContent = fallback
-        ? `${name} could not load. Showing Torus Knot.`
-        : name;
 }
 
 function fitModel(root) {
@@ -359,7 +380,6 @@ function disposeModel(root) {
 }
 
 function renderFrame(deltaSeconds) {
-    stats.update();
     const frameDelta = Math.min(deltaSeconds, 1 / params.frameRate);
     // Advance one animation step per rendered frame, like the dissolve transition.
     mixer?.update(1 / DEFAULT_FRAME_RATE);
@@ -390,6 +410,93 @@ function renderFrame(deltaSeconds) {
     }
 
     renderPipeline.render();
+    measureFrameRate(performance.now());
+    updateStats();
+}
+
+function isRenderingContinuously() {
+    return hasMixerAnimation || dissolveStep !== 0 || particles.active;
+}
+
+// Counts rendered frames over short windows. The loop renders on demand when nothing moves, so
+// the window restarts whenever continuous rendering resumes.
+function measureFrameRate(now) {
+    if (!isRenderingContinuously()) {
+        frameRate.start = 0;
+        frameRate.fps = 0;
+        return;
+    }
+    if (!frameRate.start) {
+        frameRate.start = now;
+        frameRate.frames = 0;
+        return;
+    }
+    frameRate.frames++;
+    const elapsed = now - frameRate.start;
+    if (elapsed >= FRAME_RATE_WINDOW_MS) {
+        frameRate.fps = frameRate.frames * 1000 / elapsed;
+        frameRate.start = now;
+        frameRate.frames = 0;
+    }
+}
+
+function describeDissolveState() {
+    if (dissolveStep > 0) {
+        return 'appearing';
+    }
+    if (dissolveStep < 0) {
+        return 'disappearing';
+    }
+    if (progress.value === 0) {
+        return 'hidden';
+    }
+    return progress.value === 1 ? 'shown' : 'held by the slider';
+}
+
+function describeStats() {
+    const { name, failed, clip, meshes, triangles } = shownModel;
+    const title = loadingModel ? `Dissolve · loading ${loadingModel}…` : `Dissolve · ${name}`;
+    if (!name) {
+        return [title];
+    }
+
+    renderer.getDrawingBufferSize(drawingSize);
+    const sparks = particles.sparks.particles.length;
+    const ash = particles.ash.particles.length;
+    let frame = `idle, renders on change · cap ${params.frameRate} fps`;
+    if (isRenderingContinuously()) {
+        frame = frameRate.fps
+            ? `${frameRate.fps.toFixed(1)} fps · ${(1000 / frameRate.fps).toFixed(1)} ms · cap ${params.frameRate} fps`
+            : `measuring… · cap ${params.frameRate} fps`;
+    }
+    const lines = [
+        title,
+        `model      ${name}${failed ? ` (${failed} could not load)` : ''} · ${clip ? `${clip} clip playing` : 'static'}`,
+        `geometry   ${meshes} ${meshes === 1 ? 'mesh' : 'meshes'} · ${triangles.toLocaleString('en-US')} triangles`,
+        `dissolve   ${describeDissolveState()} · progress ${progress.value.toFixed(2)} · edge ${edgeWidth.value.toFixed(2)}`,
+        `particles  ${sparks + ash} live (sparks ${sparks} · ash ${ash}) · budget ${particleSettings.count}`,
+        `render     ${drawingSize.x}×${drawingSize.y} · dpr ${renderer.getPixelRatio()}`,
+        `frame      ${frame}`,
+    ];
+    if (modelError) {
+        lines.push(`error      ${modelError}`);
+    }
+    return lines;
+}
+
+// The title line keeps the current model visible while the panel is collapsed.
+function updateStats() {
+    const [title, ...body] = describeStats();
+    statsTitle.textContent = `${statsCollapsed ? '▸' : '▾'} ${title}`;
+    if (!statsCollapsed) {
+        statsBody.textContent = body.join('\n');
+    }
+}
+
+function toggleStatsPanel() {
+    statsCollapsed = !statsCollapsed;
+    statsBody.hidden = statsCollapsed;
+    updateStats();
 }
 
 function startDissolve(start, stepSize) {
@@ -794,6 +901,6 @@ class DissolveParticles {
 }
 
 init().catch((error) => {
-    modelStatus.textContent = 'Could not start the Dissolve demo.';
+    statsTitle.textContent = '▾ Could not start the Dissolve demo.';
     console.error(error);
 });

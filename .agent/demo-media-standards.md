@@ -2,48 +2,74 @@
 
 ## Browser Captures
 
-- Capture example screenshots and GIFs with an exact browser viewport of 1280
-  by 800 pixels.
-- Preserve the full viewport in screenshots and every GIF frame; do not crop
-  or stretch the capture.
+- Capture example screenshots and recordings with an exact browser viewport
+  of 1280 by 800 pixels.
+- Preserve the full viewport in screenshots and every animation frame; do not
+  crop or stretch the capture.
 - Show the front of the scene or subject whenever possible, not its back or a
   steep side view. If the default camera does not face the front, move the
   camera before recording. For animated subjects that turn, time the key
   moment of the recording, such as a pause or a converged frame, to land on a
   front-facing pose.
-- Store final media in `assets/pics/` and reference those files from
-  `README.md`.
-
-## Animated GIFs
-
-- Encode GIFs as an infinite loop and keep the interaction readable at normal
-  playback speed.
 - Reset the example to a deterministic initial state before recording.
-- Every GIF is exactly 960 by 600 pixels: the 1280 by 800 capture scaled
-  uniformly by 0.75. Do not change the size to save file size. There is no
-  file size limit, but report the size of each GIF to the user.
-- Keep each GIF between 5 and 8 seconds long, unless the user asks for
-  something else.
+- Save each recording first as a lossless master video in `assets/videos/`,
+  named after the example, such as `assets/videos/bvhCompare.mkv`. Keep it at
+  1280 by 800 and the capture frame rate. The directory is ignored by Git, so
+  masters stay local and can be encoded again without reopening the example.
+- Store final screenshots and animations as WebP in `assets/webp/`, and
+  reference those files from `README.md`. Encode screenshots with FFmpeg as
+  lossy WebP at quality 85 and the full 1280 by 800 capture size.
+
+## Animated WebP
+
+- Encode with FFmpeg only. Do not write or keep a custom encoder, palette
+  builder, or frame-differencing code in the repository. FFmpeg is not a
+  project dependency; use a build on the `PATH` that includes `libwebp` and
+  `libx264`.
+- Build the master from the captured frames at their real timestamps, for
+  example frames listed with their durations in an FFmpeg concat file:
+
+  ```sh
+  ffmpeg -f concat -safe 0 -i frames.txt -vf fps=60 -t 8 \
+    -c:v libx264rgb -crf 0 assets/videos/bvhCompare.mkv
+  ```
+
+- Encode README animations from the master as lossy animated WebP at quality
+  85, 15 frames per second, exactly 960 by 600 pixels (the capture scaled
+  uniformly by 0.75), looping forever, without audio:
+
+  ```sh
+  ffmpeg -i assets/videos/bvhCompare.mkv \
+    -vf "fps=15,scale=960:600:flags=lanczos" \
+    -c:v libwebp_anim -lossless 0 -quality 85 -compression_level 6 \
+    -loop 0 -an assets/webp/BVHCompare.webp
+  ```
+
+- Name each WebP like the GIF it replaces, such as `IKModelPick.webp` for
+  `IKModelPick.gif`.
+
+- Do not lower the size, frame rate, or quality to save file size. There is
+  no file size limit, but report the size of each file to the user.
+- Keep each animation between 5 and 8 seconds long, unless the user asks for
+  something else. Keep the interaction readable at normal playback speed.
 - Show only the example's core feature from its default state. Do not switch
   GUI options during the recording unless the user asks for a specific
   switch.
-- Favor sharpness. Use 256 colors and keep at least about 5 frames per second
-  of real time. Make sure text in the stats overlay is legible at 960 by 600.
-- Path tracing scenes that converge slowly may be shown as a time-lapse. Cap
-  the delay of each frame so the GIF stays within 8 seconds. Long loading
-  stalls may be shortened the same way. Say so in the change log entry.
-- Encoding: use one global palette without dithering, built from the first,
-  middle, and last frames. Write only the pixels that changed since the
-  previous frame and mark the rest transparent. Size the change threshold by
-  brightness, so that faint ghosts cannot linger on dark backgrounds. Keep the
-  threshold low enough that it does not visibly blur moving detail.
+- Path tracing scenes that converge slowly may be shown as a time-lapse:
+  speed up the master with FFmpeg, for example with `setpts`, so the result
+  stays within 8 seconds. Long loading stalls may be shortened the same way.
+  Say so in the change log entry.
+- After encoding, check with FFmpeg that the file is 960 by 600, loops, and
+  has the expected duration and frame count. Extract a frame and check that
+  text in the stats overlay is legible and thin colored lines keep their
+  color.
 
 ## Updating Media Before a Push
 
 - Before committing or pushing a batch to `main`, list the examples whose
   appearance or interaction changed in the batch, together with their media
-  in `assets/pics/`.
-- Ask the user whether to recapture the screenshot or record a new GIF for
-  each listed example. Wait for the answer before committing.
+  in `assets/webp/`.
+- Ask the user whether to recapture the screenshot or record a new animation
+  for each listed example. Wait for the answer before committing.
 - Include recaptured media in the same batch and mention it in the change log
   entry.

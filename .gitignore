@@ -134,6 +134,9 @@ examples/dev-bundle
 examples/bundle
 dist
 
+# raw example recordings
+assets/videos/
+
 # ==============================================================================
 # LLM & AI AGENT CONFIGURATIONS
 # ==============================================================================

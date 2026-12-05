@@ -9,7 +9,7 @@ needed to improve correctness, observability, convergence, and maintainability.
   lights directly and combines rectangle and BSDF sampling with MIS.
   Environment and emissive-mesh lighting still use path hits.
 - The optional light-tracing pass approximates first-surface dielectric
-  caustics. The procedural lights room demonstrates it on a glass egg.
+  caustics. No example turns it on until a dedicated caustic example lands.
 - Each path-loop iteration performs one scene intersection. The next ray is not
   intersected eagerly and then intersected again on the following iteration.
 - `BSDFSample` returns direction, weight, PDF, event flags, and validity as one
@@ -23,6 +23,10 @@ needed to improve correctness, observability, convergence, and maintainability.
   dielectrics apply Beer-Lambert absorption from `attenuationColor` and
   `attenuationDistance` to each segment that ends on a back face. Roughness
   and nested media are not implemented.
+- `examples/pathTracingTransmission.html` covers refraction and absorption,
+  and `examples/pathTracingLights.html` covers analytic lights. Caustics,
+  dispersion, and scattering each need their own example; see
+  [the todo](../docs/todos/transmission-effect-examples.md).
 - New rays start on the side of the geometric surface their direction leaves
   through, offset in proportion to the hit position's magnitude.
 - Environment and surface emission evaluation are isolated behind light

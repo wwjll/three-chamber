@@ -378,6 +378,29 @@ class SceneGenerator {
     encodeMaterials() {
         const textureHeight = getTextureHeight(texelsPerMaterial * this.materials.length);
         const materialArray = new Float32Array(fixedDataTextureWidth * textureHeight * 4);
+        this.writeMaterials(materialArray);
+
+        return {
+            dataTexture: createDataTexture(materialArray, textureHeight, RGBAFormat, FloatType, 8),
+            textureWidth: fixedDataTextureWidth,
+            textureHeight,
+            count: this.materials.length,
+            textures: this.textureSlots,
+        };
+    }
+
+    // Rewrites the material factors after their values changed. Textures keep
+    // the slots they were compiled with, so a map the scene was compiled
+    // without needs a new compile.
+    updateMaterials(materialArray) {
+        const slotCounts = Object.values(this.textureSlots).map(slots => slots.length);
+        this.writeMaterials(materialArray);
+        if (Object.values(this.textureSlots).some((slots, type) => slots.length !== slotCounts[type])) {
+            throw new Error('[PathTracing] A material gained a texture the scene was compiled without; compile it again.');
+        }
+    }
+
+    writeMaterials(materialArray) {
         const stride = gpuSceneLayout.material.stride;
 
         for (let i = 0; i < this.materials.length; ++i) {
@@ -422,14 +445,6 @@ class SceneGenerator {
             writeAbsorptionCoefficient(material, materialArray, stride * i + 20);
             materialArray[stride * i + 23] = material?.dispersion ?? 0.0;
         }
-
-        return {
-            dataTexture: createDataTexture(materialArray, textureHeight, RGBAFormat, FloatType, 8),
-            textureWidth: fixedDataTextureWidth,
-            textureHeight,
-            count: this.materials.length,
-            textures: this.textureSlots,
-        };
     }
 
     generate() {
@@ -471,6 +486,7 @@ class SceneGenerator {
             material,
             light,
             lightRoot: this.lights ? this.model : null,
+            materialSource: this,
             bounds: computeBounds(triangles.positions),
             dynamicGeometry: this.dynamic ? this : null,
             stats: {

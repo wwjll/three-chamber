@@ -20,6 +20,7 @@ import {
     RectAreaLight,
     Scene,
     Shape,
+    Spherical,
     SphereGeometry,
     SpotLight,
     Vector2,
@@ -54,15 +55,15 @@ const FLOOR_LAMP = { x: -1.9, z: -1.9, height: 1.75, bowlRadius: 0.26 };
 // The panel's emitting face is the rect light; the fixture is a shallow box
 // on the back wall just behind it.
 const WALL_PANEL = { x: 1, y: 1.85, width: 0.9, height: 0.3, depth: 0.04, rim: 0.04 };
-// The view stays close to the fixed front shot: a small orbit around the
-// table (radians), a little zoom, and no panning.
-const VIEW = {
-    position: new Vector3(0, 1.35, 2),
-    target: new Vector3(0, 1, -1),
-    azimuthRange: 0.25,
-    polarRange: 0.12,
-    zoomIn: 0.75,
-    zoomOut: 1.05,
+const CAMERA_PRESETS = {
+    room: {
+        position: new Vector3(0, 1.35, 2),
+        target: new Vector3(0, 1, -1),
+    },
+    desk: {
+        position: new Vector3(-0.42, 1.38, 0.32),
+        target: new Vector3(0.1, 0.96, TABLE.z),
+    },
 };
 
 const statsElement = document.querySelector('#stats');
@@ -70,13 +71,12 @@ const sceneCompiler = new SceneCompiler();
 
 const params = {
     view: 'path',
+    cameraPreset: 'room',
     showStats: true,
     bounceCount: 6,
     exposure: 1,
     renderScale: 0.75,
     tiles: 2,
-    caustics: true,
-    photonGrid: 256,
 };
 const lightParams = {
     desk: { label: 'Desk lamp (spot)', enabled: true, intensity: 6, max: 30, color: '#ffe9c7' },
@@ -204,8 +204,7 @@ function createEgg() {
 }
 
 // Joint positions shared by the lamp geometry and its spot light. The head
-// aims the shade through the egg, so the egg focuses part of the beam into a
-// caustic on the table behind it.
+// aims the shade at the egg on the table.
 function getDeskLampFrame() {
     const base = new Vector3(DESK_LAMP.x, TABLE.height, DESK_LAMP.z);
     const head = base.clone().add(new Vector3(-0.03, 0.45, 0));
@@ -337,10 +336,6 @@ function updateLights() {
     pathTracer.reset();
 }
 
-function applyCausticPass() {
-    pathTracer.setCausticPass(params.caustics, params.photonGrid);
-}
-
 // The trace runs at a fraction of the device resolution; the output is
 // scaled up to the canvas. Fewer pixels is the main lever on sample rate.
 function applySize() {
@@ -357,12 +352,6 @@ function describeStats() {
             `samples    ${pathTracer.samples.toLocaleString('en-US')} · bounces ${params.bounceCount}`,
             `trace      ${width}×${height} · tiles ${params.tiles}×${params.tiles}`,
         );
-        if (params.caustics) {
-            const photons = pathTracer.causticPasses * pathTracer.photonCount;
-            lines.push(`caustics   ${pathTracer.causticPasses.toLocaleString('en-US')} passes · ${photons.toLocaleString('en-US')} photons`);
-        } else {
-            lines.push('caustics   off');
-        }
     }
     if (currentCompiledScene) {
         const { triangleCount, materialCount, lightCount } = currentCompiledScene.stats;
@@ -384,6 +373,12 @@ function initPane() {
             options: { 'Path traced': 'path', 'Raster reference': 'raster' },
         })
         .on('change', () => pathTracer.reset());
+    sceneFolder
+        .addBinding(params, 'cameraPreset', {
+            label: 'Camera',
+            options: { 'Room overview': 'room', 'Desk close-up': 'desk' },
+        })
+        .on('change', ({ value }) => setCameraPreset(value));
     sceneFolder
         .addBinding(params, 'showStats', { label: 'Show stats' })
         .on('change', ({ value }) => {
@@ -416,15 +411,6 @@ function initPane() {
             pathTracer.reset();
         });
 
-    const causticFolder = pane.addFolder({ title: 'Caustic pass' });
-    causticFolder.addBinding(params, 'caustics', { label: 'On' }).on('change', applyCausticPass);
-    causticFolder
-        .addBinding(params, 'photonGrid', {
-            label: 'Photon grid',
-            options: { '128²': 128, '256²': 256, '512²': 512 },
-        })
-        .on('change', applyCausticPass);
-
     // Switching a light on or off changes the light count, which needs a
     // new compile; every other light setting is rewritten in place.
     for (const [key, settings] of Object.entries(lightParams)) {
@@ -444,21 +430,30 @@ function initPane() {
     }
 }
 
-function initControls() {
-    controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.copy(VIEW.target);
-    controls.enablePan = false;
-    const distance = VIEW.position.distanceTo(VIEW.target);
-    controls.minDistance = distance * VIEW.zoomIn;
-    controls.maxDistance = distance * VIEW.zoomOut;
-    controls.update();
+function handleCameraChange() {
+    window.clearTimeout(resumeTimer);
+    cameraMoving = true;
+    pathTracer.reset();
+}
 
-    const azimuth = controls.getAzimuthalAngle();
-    const polar = controls.getPolarAngle();
-    controls.minAzimuthAngle = azimuth - VIEW.azimuthRange;
-    controls.maxAzimuthAngle = azimuth + VIEW.azimuthRange;
-    controls.minPolarAngle = polar - VIEW.polarRange;
-    controls.maxPolarAngle = polar + VIEW.polarRange;
+function setCameraPreset(name) {
+    const { position, target } = CAMERA_PRESETS[name];
+    const { radius, theta, phi } = new Spherical().setFromVector3(position.clone().sub(target));
+    camera.position.copy(position);
+    controls.target.copy(target);
+    controls.minDistance = radius * 0.75;
+    controls.maxDistance = radius * 1.05;
+    controls.minAzimuthAngle = theta - 0.25;
+    controls.maxAzimuthAngle = theta + 0.25;
+    controls.minPolarAngle = phi - 0.12;
+    controls.maxPolarAngle = phi + 0.12;
+
+    controls.removeEventListener('change', handleCameraChange);
+    controls.update();
+    controls.addEventListener('change', handleCameraChange);
+    window.clearTimeout(resumeTimer);
+    cameraMoving = false;
+    pathTracer.reset();
 }
 
 function initEvents() {
@@ -475,11 +470,6 @@ function initEvents() {
 
     // While the camera moves the raster view stands in, so dragging stays
     // smooth; tracing restarts shortly after the drag ends.
-    controls.addEventListener('change', () => {
-        window.clearTimeout(resumeTimer);
-        cameraMoving = true;
-        pathTracer.reset();
-    });
     controls.addEventListener('end', () => {
         resumeTimer = window.setTimeout(() => {
             cameraMoving = false;
@@ -516,8 +506,9 @@ function init() {
     scene = new Scene();
     scene.background = new Color(0x000000);
     camera = new PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 30);
-    camera.position.copy(VIEW.position);
-    initControls();
+    camera.position.copy(CAMERA_PRESETS[params.cameraPreset].position);
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enablePan = false;
 
     pathTracer = new PathTracer(renderer, scene, camera);
     pathTracer.setRasterFallbackRenderer(({ renderer: rasterRenderer, scene: rasterScene, camera: rasterCamera }) => {
@@ -530,6 +521,7 @@ function init() {
     pathTracer.setBounce(params.bounceCount);
     pathTracer.setOutputExposure(params.exposure);
     pathTracer.setHdrTexture(createBlackSky());
+    setCameraPreset(params.cameraPreset);
 
     createRoom();
     applyLightParams();
@@ -543,6 +535,5 @@ function init() {
     initPane();
     initEvents();
     compileScene();
-    applyCausticPass();
     animate();
 }

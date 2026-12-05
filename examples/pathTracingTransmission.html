@@ -1,7 +1,7 @@
 <html>
 
 <head>
-    <title>PathTracing transmission study</title>
+    <title>PathTracing transmission</title>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1" />
     <style>
@@ -37,11 +37,32 @@
         #stats-body {
             white-space: pre;
         }
+
+        #tile-grid {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        #tile-grid[hidden] {
+            display: none;
+        }
+
+        #tile-grid > div {
+            position: absolute;
+            box-sizing: border-box;
+            padding: 4px 6px;
+            border: 1px solid rgba(142, 215, 255, 0.85);
+            color: #8ed7ff;
+            font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            text-shadow: 0 0 3px #000;
+        }
     </style>
     <link rel="shortcut icon" href="#">
 </head>
 
 <body>
+    <div id="tile-grid" hidden></div>
     <div id="stats">
         <div id="stats-title" title="Click to collapse or expand">▾ Loading…</div>
         <div id="stats-body"></div>

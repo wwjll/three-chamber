@@ -194,6 +194,7 @@ class PathTracer {
         this.tilesY = 1;
         this.tileIndex = 0;
         this.compiledScene = null;
+        this.lightsEnabled = true;
         this.caustic = null;
         this.init();
     }
@@ -333,6 +334,14 @@ class PathTracer {
         this.pathTracingMaterial.maxTransparentSteps = Math.max(1, Math.min(stepCount, maxTransparentSteps));
     }
 
+    // Hides or shows the compiled scene's lights without a new compile. The
+    // light texture keeps its entries; the tracer just samples none of them.
+    setLightsEnabled(enabled) {
+        this.lightsEnabled = enabled;
+        this.pathTracingMaterial.lightCount = enabled ? this.compiledScene?.light.count ?? 0 : 0;
+        this._updateCausticUniform();
+    }
+
     get tileCount() {
         return this.tilesX * this.tilesY;
     }
@@ -430,9 +439,8 @@ class PathTracer {
         const { light } = compiledScene;
         this.pathTracingMaterial.lightDataTexture = light.dataTexture;
         this.pathTracingMaterial.lightDataTextureSize = { x: light.textureWidth, y: light.textureHeight };
-        this.pathTracingMaterial.lightCount = light.count;
         this.compiledScene = compiledScene;
-        this._updateCausticUniform();
+        this.setLightsEnabled(this.lightsEnabled);
     }
 
     setDataTexture(triangle, bvh, material) {

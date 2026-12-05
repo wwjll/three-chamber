@@ -12,7 +12,7 @@ automated coding agents.
 
 Add one [change log entry](../docs/changes/README.md) for each batch that lands on `main`.
 Before pushing a batch that changes examples, ask whether their screenshots or
-GIFs need updating, as described in
+animations need updating, as described in
 [Updating Media Before a Push](./demo-media-standards.md#updating-media-before-a-push).
 
 Add new conventions here when they are agreed upon so future changes can follow

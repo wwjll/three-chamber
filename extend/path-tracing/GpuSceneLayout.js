@@ -3,8 +3,9 @@ import { BVH_NODE_WORDS } from '../partition/bvh/BVHLayout.js'
 const floatsPerTexel = 4;
 
 const gpuSceneLayout = Object.freeze({
-    version: 5,
-    textureWidth: 512,
+    version: 6,
+    // WebGL2 guarantees a 2048 texel MAX_TEXTURE_SIZE, so this width fits every GPU.
+    textureWidth: 2048,
     triangle: Object.freeze({
         texels: 8,
         stride: 8 * floatsPerTexel,

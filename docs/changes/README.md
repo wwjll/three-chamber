@@ -2,6 +2,7 @@
 
 ## Entries
 
+- [2026-12-05 · Switch README media to WebP and update several examples](./2026-12-05-webp-media-and-example-updates.md)
 - [2026-12-04 · Add the Ink Wash example and a reusable ink wash pass](./2026-12-04-ink-wash.md)
 - [2026-12-04 · Add the Mimic Roaming example and an endless roaming world](./2026-12-04-mimic-roaming.md)
 - [2026-12-03 · Add analytic lighting and a caustic room example](./2026-12-03-analytic-lights-and-caustics.md)
@@ -15,8 +16,13 @@
   same entry.
 - Name the file `YYYY-MM-DD-topic.md` using the date the batch lands on `main`
   and a short, lowercase English topic. Add it to the top of the index.
-- Keep the commit subject short. Put the entry's repository path in the body
-  of the last commit in the push.
+
+## Commit messages
+
+- Write a short, single-line subject that summarizes the change.
+- Put motivation, implementation details, and validation in the change log.
+- Use a single `See docs/changes/YYYY-MM-DD-topic.md` line as the body of the
+  last commit in the push, with the actual path to the entry.
 
 ## Entry template
 
