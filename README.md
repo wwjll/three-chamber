@@ -74,6 +74,15 @@ running and port `2000` is reachable.
 
     ![Path Tracing Lights](./assets/webp/PathTracingLights.webp)
 
+-   **SDF Fractal Architecture**
+
+    Fly through an endless fractal temple and Menger sponge, built from signed distance fields in a single shader.
+    Based on Inigo Quilez's [articles](https://iquilezles.org/articles/).
+
+    [Preview](https://wwjll.github.io/three-chamber/sdfFractals.html) · [Change log](./docs/changes/2026-12-07-sdf-fractals.md)
+
+    ![SDF Fractal Architecture](./assets/webp/SdfFractals.webp)
+
 # Space Partition
 
 -   **BVH Compare**
@@ -154,6 +163,7 @@ More articles on my [Juejin blog](https://juejin.cn/user/46634010687316/posts).
     -   [Path Tracing Animated](https://wwjll.github.io/three-chamber/pathTracingAnimated.html)
     -   [Path Tracing Lights](https://wwjll.github.io/three-chamber/pathTracingLights.html)
     -   [Path Tracing Diagnostics](https://wwjll.github.io/three-chamber/pathTracingDiagnostics.html)
+    -   [SDF Fractal Architecture](https://wwjll.github.io/three-chamber/sdfFractals.html)
 -   **Space Partition**
     -   [BVH Compare](https://wwjll.github.io/three-chamber/bvhCompare.html)
 -   **Visual Effects**
