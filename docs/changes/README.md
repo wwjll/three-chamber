@@ -2,6 +2,7 @@
 
 ## Entries
 
+- [2026-12-08 · Add an optional SDF surface to the path tracer and the SDF Clay example](./2026-12-08-path-tracing-sdf-clay.md)
 - [2026-12-07 · Add the SDF Fractal Architecture example](./2026-12-07-sdf-fractals.md)
 - [2026-12-05 · Switch README media to WebP and update several examples](./2026-12-05-webp-media-and-example-updates.md)
 - [2026-12-04 · Add the Ink Wash example and a reusable ink wash pass](./2026-12-04-ink-wash.md)

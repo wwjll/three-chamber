@@ -83,6 +83,15 @@ running and port `2000` is reachable.
 
     ![SDF Fractal Architecture](./assets/webp/SdfFractals.webp)
 
+-   **Path Tracing SDF Clay**
+
+    Sculpt clay from smoothly blended spheres, boxes, capsules and tori, path traced together with the rest of the scene.
+    Based on Inigo Quilez's [smooth minimum](https://iquilezles.org/articles/smin/).
+
+    [Preview](https://wwjll.github.io/three-chamber/pathTracingClay.html) · [Change log](./docs/changes/2026-12-08-path-tracing-sdf-clay.md)
+
+    ![Path Tracing SDF Clay](./assets/webp/PathTracingClay.webp)
+
 # Space Partition
 
 -   **BVH Compare**
@@ -164,6 +173,7 @@ More articles on my [Juejin blog](https://juejin.cn/user/46634010687316/posts).
     -   [Path Tracing Lights](https://wwjll.github.io/three-chamber/pathTracingLights.html)
     -   [Path Tracing Diagnostics](https://wwjll.github.io/three-chamber/pathTracingDiagnostics.html)
     -   [SDF Fractal Architecture](https://wwjll.github.io/three-chamber/sdfFractals.html)
+    -   [Path Tracing SDF Clay](https://wwjll.github.io/three-chamber/pathTracingClay.html)
 -   **Space Partition**
     -   [BVH Compare](https://wwjll.github.io/three-chamber/bvhCompare.html)
 -   **Visual Effects**

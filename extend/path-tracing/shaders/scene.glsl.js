@@ -6,6 +6,7 @@ import { Spectrum } from './spectrum.glsl.js'
 import { Utils } from './utils.glsl.js'
 import { Rand } from './rand.glsl.js'
 import { Ray } from './ray.glsl.js'
+import { Sdf } from './sdf.glsl.js'
 import { Hit } from './hit.glsl.js'
 import { Brdf } from './brdf.glsl.js'
 import { Sample } from './sample.glsl.js'
@@ -71,22 +72,28 @@ const SceneGlobals = /* glsl */`
 
 // Everything that traces the scene, in dependency order. Both the camera
 // path fragment shader and the caustic photon vertex shader include it.
-const SceneShader = [
-    SceneDefines,
-    SceneUniforms,
-    SceneGlobals,
-    Struct,
-    Material,
-    Math,
-    Spectrum,
-    Utils,
-    Rand,
-    Ray,
-    Hit,
-    Brdf,
-    Sample,
-    Light,
-    Surface,
-].join('\n')
+// sdfGlsl adds an optional signed distance surface (see sdf.glsl.js).
+function createSceneShader({ sdfGlsl = null } = {}) {
+    return [
+        SceneDefines,
+        SceneUniforms,
+        SceneGlobals,
+        Struct,
+        Material,
+        Math,
+        Spectrum,
+        Utils,
+        Rand,
+        Ray,
+        ...(sdfGlsl === null ? [] : [Sdf(sdfGlsl)]),
+        Hit,
+        Brdf,
+        Sample,
+        Light,
+        Surface,
+    ].join('\n')
+}
 
-export { SceneDefines, SceneShader, SceneUniforms };
+const SceneShader = createSceneShader()
+
+export { createSceneShader, SceneDefines, SceneShader, SceneUniforms };

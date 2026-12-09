@@ -20,6 +20,26 @@
   reference those files from `README.md`. Encode screenshots with FFmpeg as
   lossy WebP at quality 85 and the full 1280 by 800 capture size.
 
+## Capture Size Pitfalls
+
+- Device metrics emulation does not change what the CDP screencast
+  (`Page.startScreencast`) captures: it records the real window viewport.
+  An emulated 1280 by 800 viewport in a smaller window gives frames of the
+  window size, which then look stretched once scaled to 960 by 600.
+- Size the real window instead. Start headless browsers with a screen
+  larger than the capture, such as `--screen-info={1920x1200}`, then resize
+  the window until `innerWidth` and `innerHeight` read exactly 1280 by 800.
+  Window chrome makes the outer size larger than the viewport, so read the
+  viewport back and adjust instead of assuming an offset.
+- Calling `Page.bringToFront` can shrink the viewport again. Bring the page
+  to front first, then resize, then check the viewport, and start the
+  screencast last.
+- Check the size of every captured frame, not only the first, before
+  building the master. Discard the recording if any frame is not 1280 by
+  800 rather than scaling it to fit.
+- Clean up headless browsers as described under Browser Checks in
+  [`validation.md`](./validation.md).
+
 ## Animated WebP
 
 - Encode with FFmpeg only. Do not write or keep a custom encoder, palette

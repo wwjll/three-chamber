@@ -7,7 +7,7 @@ import { SceneShader } from '../shaders/scene.glsl.js'
 // least one delta event (see
 // docs/decisions/2026-12-03-analytic-lights-and-caustics.md). Camera paths
 // skip exactly these light paths while the pass is on.
-const photonVertexShader = /* glsl */`
+const createPhotonVertexShader = (sceneShader) => /* glsl */`
     precision highp float;
     precision highp int;
     precision highp sampler2D;
@@ -26,7 +26,7 @@ const photonVertexShader = /* glsl */`
 
     out vec3 photonValue;
 
-    ${SceneShader}
+    ${sceneShader}
 
     void dropPhoton() {
         photonValue = vec3(0.0);
@@ -148,9 +148,11 @@ const photonFragmentShader = /* glsl */`
 `
 
 // sceneUniforms are the camera material's scene uniform objects, shared so
-// the pass always traces the scene the tracer currently shows.
+// the pass always traces the scene the tracer currently shows. sceneShader
+// must be the one the camera material was built from, and sceneUniforms
+// must hold every uniform it declares.
 class PhotonSplatMaterial extends RawShaderMaterial {
-    constructor(sceneUniforms) {
+    constructor(sceneUniforms, sceneShader = SceneShader) {
         super({
             glslVersion: GLSL3,
             blending: AdditiveBlending,
@@ -167,7 +169,7 @@ class PhotonSplatMaterial extends RawShaderMaterial {
                 causticCameraForward: { value: new Vector3() },
                 causticPixelArea: { value: 1 },
             },
-            vertexShader: photonVertexShader,
+            vertexShader: createPhotonVertexShader(sceneShader),
             fragmentShader: photonFragmentShader,
         });
     }

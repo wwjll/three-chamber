@@ -150,6 +150,12 @@ const Surface = /* glsl */`
             if(!hit.isHit) {
                 return hit;
             }
+            #ifdef PATH_TRACING_SDF
+            // The SDF surface is opaque and already carries its material.
+            if(hit.materialIndex < 0.0) {
+                return hit;
+            }
+            #endif
 
             vec3 surfaceBaseColor = vec3(1.0);
             float surfaceAlpha = 1.0;
@@ -194,6 +200,11 @@ const Surface = /* glsl */`
             if(materialPreset != 0) {
                 return vec3(0.0);
             }
+            #ifdef PATH_TRACING_SDF
+            if(hit.materialIndex < 0.0) {
+                return vec3(0.0);
+            }
+            #endif
 
             vec3 surfaceBaseColor = vec3(1.0);
             float surfaceAlpha = 1.0;

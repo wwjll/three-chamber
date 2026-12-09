@@ -29,6 +29,11 @@ needed to improve correctness, observability, convergence, and maintainability.
   [the todo](../docs/todos/transmission-effect-examples.md).
 - New rays start on the side of the geometric surface their direction leaves
   through, offset in proportion to the hit position's magnitude.
+- An optional signed distance surface (`PathTracer.setSdf`) is sphere traced
+  in `hitScene` after the BVH, inside a bounding sphere. Its hit tolerance is
+  half the camera pixel footprint, and its hit point is lifted out of that
+  band. It is opaque, with one material from `sdf*` uniforms tinted by the
+  field's albedo. `examples/pathTracingClay.html` covers it.
 - Environment and surface emission evaluation are isolated behind light
   interfaces.
 - Russian roulette starts after depth three and compensates surviving paths.

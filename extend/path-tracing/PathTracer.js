@@ -2,9 +2,11 @@ import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataArrayT
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { CausticAccumulateMaterial, PhotonSplatMaterial } from './materials/CausticMaterial.js'
 import { OutputMaterial } from './materials/OutputMaterial.js'
-import { PathTracingMaterial } from './materials/PathTracingMaterial.js'
+import { createPathTracingFragmentShader, PathTracingMaterial } from './materials/PathTracingMaterial.js'
 import { pickSceneUniforms } from './materials/SceneUniforms.js'
+import { createSceneShader, SceneShader } from './shaders/scene.glsl.js'
 import { getCameraPixelArea } from './Caustics.js'
+import { createSdfUniforms, validateSdf, writeSdfMaterial } from './Sdf.js'
 import { getTileRect } from './Tiles.js'
 
 import {
@@ -37,6 +39,12 @@ function* renderTask() {
         pathTracingMaterial.samples = this.samples;
         camera.getWorldPosition(this.cameraOrigin);
         pathTracingMaterial.cameraOrigin = this.cameraOrigin;
+        if (this.sdf) {
+            // The hit tolerance follows the camera pixel footprint; P[1][1]
+            // is zoom / tan(fov / 2).
+            this.sdfUniforms.sdfCameraPosition.value.copy(this.cameraOrigin);
+            this.sdfUniforms.sdfPixelAngle.value = 2 / camera.projectionMatrix.elements[5] / traceRenderTarget.height;
+        }
         pathTracingMaterial.matrixWorld = camera.matrixWorld;
         pathTracingMaterial.projectionMatrixInverse = camera.projectionMatrixInverse;
         pathTracingMaterial.outTexture = this.outRenderTarget.texture;
@@ -196,6 +204,9 @@ class PathTracer {
         this.compiledScene = null;
         this.lightsEnabled = true;
         this.caustic = null;
+        this.sdf = null;
+        this.sdfUniforms = createSdfUniforms();
+        this.sceneShader = SceneShader;
         this.init();
     }
 
@@ -443,6 +454,52 @@ class PathTracer {
         this.setLightsEnabled(this.lightsEnabled);
     }
 
+    // Adds a signed distance surface to the traced scene, or removes it with
+    // null. glsl defines sdfMap and sdfAlbedo (see shaders/sdf.glsl.js);
+    // uniforms are the uniform objects it declares, which the caller keeps
+    // and writes. Recompiles the tracer and resets the accumulation. The
+    // surface is opaque: it reflects and scatters but never transmits.
+    setSdf(sdf) {
+        const { uniforms } = this.pathTracingMaterial;
+        this.sdf?.uniformNames.forEach((name) => delete uniforms[name]);
+        this.sdf = null;
+        if (sdf) {
+            validateSdf(sdf.glsl);
+            const sdfUniforms = { ...this.sdfUniforms, ...sdf.uniforms };
+            Object.assign(uniforms, sdfUniforms);
+            this.sdf = { uniformNames: Object.keys(sdfUniforms) };
+        }
+
+        this.sceneShader = createSceneShader({ sdfGlsl: sdf?.glsl ?? null });
+        this.pathTracingMaterial.fragmentShader = createPathTracingFragmentShader(this.sceneShader);
+        this.pathTracingMaterial.needsUpdate = true;
+        if (this.caustic) {
+            this.setCausticPass(true, this.caustic.photonGridSize);
+        } else {
+            this.reset();
+        }
+    }
+
+    // A sphere that contains the whole SDF surface; rays only march inside
+    // it, so a tight bound saves most of the steps.
+    setSdfBounds(center, radius) {
+        this.sdfUniforms.sdfBoundsCenter.value.copy(center);
+        this.sdfUniforms.sdfBoundsRadius.value = radius;
+    }
+
+    // Takes color, roughness, metalness, and emissive from a three.js
+    // standard material, as the scene encoder does for triangles.
+    setSdfMaterial(material) {
+        writeSdfMaterial(this.sdfUniforms, material);
+    }
+
+    setSdfMarch({ minHit, maxSteps, stepFactor }) {
+        const { sdfMinHit, sdfMaxSteps, sdfStepFactor } = this.sdfUniforms;
+        sdfMinHit.value = minHit ?? sdfMinHit.value;
+        sdfMaxSteps.value = maxSteps ?? sdfMaxSteps.value;
+        sdfStepFactor.value = stepFactor ?? sdfStepFactor.value;
+    }
+
     setDataTexture(triangle, bvh, material) {
         const { maxTextureSize } = this.renderer.capabilities;
         Object.entries({ triangle, bvh, material }).forEach(([name, buffer]) => {
@@ -522,7 +579,12 @@ class PathTracer {
             const photonCount = photonGridSize * photonGridSize;
             const geometry = new BufferGeometry();
             geometry.setAttribute('position', new BufferAttribute(new Float32Array(photonCount * 3), 3));
-            const points = new Points(geometry, new PhotonSplatMaterial(pickSceneUniforms(this.pathTracingMaterial.uniforms)));
+            const { uniforms } = this.pathTracingMaterial;
+            const sdfUniforms = Object.fromEntries((this.sdf?.uniformNames ?? []).map((name) => [name, uniforms[name]]));
+            const points = new Points(geometry, new PhotonSplatMaterial(
+                { ...pickSceneUniforms(uniforms), ...sdfUniforms },
+                this.sceneShader
+            ));
             points.frustumCulled = false;
 
             // Blending into 32-bit float targets needs EXT_float_blend.

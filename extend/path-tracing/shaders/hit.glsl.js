@@ -188,6 +188,9 @@ const Hit =  /* glsl */`
     RayHit hitScene(Ray ray) {
         RayHit bvhHit = createHit();
         hitBVH(ray, bvhHit);
+        #ifdef PATH_TRACING_SDF
+        hitSdf(ray, bvhHit);
+        #endif
         return bvhHit;
     }
 `

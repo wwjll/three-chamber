@@ -5,6 +5,27 @@ import { createSceneUniforms } from './SceneUniforms.js'
 import { SceneShader } from '../shaders/scene.glsl.js'
 import { Common } from '../shaders/common.glsl.js'
 
+function createPathTracingFragmentShader(sceneShader) {
+    return /* glsl */`
+        precision highp float;
+        precision highp int;
+
+        out highp vec4 pc_fragColor;
+        uniform float samples;
+        uniform vec2 resolution;
+        uniform vec3 cameraOrigin;
+        uniform mat4 matrixWorld;
+        uniform mat4 projectionMatrixInverse;
+        uniform sampler2D outTexture;
+        uniform int debugMode;
+        uniform int diagnosticOutput;
+        uniform float diagnosticExtremeThreshold;
+
+        ${sceneShader}
+        ${Common}
+    `
+}
+
 class PathTracingMaterial extends MaterialBase {
     constructor() {
         super({
@@ -35,26 +56,9 @@ class PathTracingMaterial extends MaterialBase {
                     gl_Position = vec4(position, 1.0);
                 }
             `,
-            fragmentShader: /* glsl */`
-                precision highp float;
-                precision highp int;
-
-                out highp vec4 pc_fragColor;
-                uniform float samples;
-                uniform vec2 resolution;
-                uniform vec3 cameraOrigin;
-                uniform mat4 matrixWorld;
-                uniform mat4 projectionMatrixInverse;
-                uniform sampler2D outTexture;
-                uniform int debugMode;
-                uniform int diagnosticOutput;
-                uniform float diagnosticExtremeThreshold;
-
-                ${SceneShader}
-                ${Common}
-            `
+            fragmentShader: createPathTracingFragmentShader(SceneShader)
         })
     }
 }
 
-export { PathTracingMaterial };
+export { createPathTracingFragmentShader, PathTracingMaterial };

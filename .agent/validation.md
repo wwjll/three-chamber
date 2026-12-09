@@ -19,6 +19,25 @@ expensive checks run only when a change can affect what they measure.
 - Before merging a change that affects rendering, run every applicable scoped
   check once more on the final revision.
 
+## Browser Checks
+
+- Check pages in the Codex in-app browser. Its tabs close at the end of the
+  turn, so no browser processes outlive the check.
+- `playwright.evaluate` runs in a read-only scope without
+  `requestAnimationFrame`, `performance` or WebGL, and times out after about
+  three seconds. Read the example's stats panel in short calls and time the
+  interval from outside, for example samples per second between two reads.
+- Use the browser's `viewport` capability for a specific size and reset it
+  afterwards. The override forces a device pixel ratio of 1.
+- To see which GPU renders a page, read the Windows
+  `\GPU Engine(*engtype_3D)\Utilization Percentage` counter per process.
+- Launch a separate headless browser only when a check needs something the
+  in-app browser lacks, such as another device pixel ratio or the WebGL
+  renderer string. Kill its whole process tree on every exit path, including
+  interrupts (`taskkill /T /F` on Windows), and confirm that no headless
+  browser remains afterwards; a leaked one keeps rendering and competes for
+  the GPU.
+
 ## Continuous Integration
 
 - The project works directly on `main` without other branches.
